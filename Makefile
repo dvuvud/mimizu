@@ -1,23 +1,32 @@
-.PHONY: clean all macos linux
+.PHONY: all run clean
 
-SC_SRC = native/macos/SelectionOverlay.swift
-SC_OBJ = build/mimizu_overlay
-BUILD_DIR = build
-PY = python3
-MAIN = main.py
+CXX := clang++
+BUILD_DIR := build
+BIN := $(BUILD_DIR)/mimizu
 
-all: 
-	echo "does nothing"
+CXXFLAGS := -std=c++17 -O2 -Wall -Wno-unused-parameter -fobjc-arc -I. -Isrc
+FRAMEWORKS := -framework Cocoa -framework Vision -framework CoreGraphics -framework Carbon -framework ScreenCaptureKit
 
-macos: ${SC_OBJ}
-	${PY} ${MAIN}
+MM_SRCS := $(wildcard src/*.mm)
+CPP_SRCS := $(wildcard src/*.cpp)
+OBJS := $(MM_SRCS:src/%.mm=$(BUILD_DIR)/%.o) $(CPP_SRCS:src/%.cpp=$(BUILD_DIR)/%.o)
 
-linux:
-	${PY} ${MAIN}
+all: $(BIN)
 
-${SC_OBJ}: ${SC_SRC}
-	mkdir -p ${BUILD_DIR}
-	swiftc -o ${SC_OBJ} ${SC_SRC}
+$(BIN): $(OBJS)
+	$(CXX) $(OBJS) $(FRAMEWORKS) -o $(BIN)
+
+$(BUILD_DIR)/%.o: src/%.mm | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+$(BUILD_DIR)/%.o: src/%.cpp | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+$(BUILD_DIR):
+	mkdir -p $(BUILD_DIR)
+
+run: $(BIN)
+	./$(BIN)
 
 clean:
-	rm -rf build captures __pycache__ core/__pycache__
+	rm -rf $(BUILD_DIR)
