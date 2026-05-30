@@ -38,7 +38,7 @@
   [self setupStatusItem];
   [self setupHotkey];
 
-  NSLog(@"[Mimizu] Ready. Press Cmd+Shift+S to capture a region.");
+  NSLog(@"[Mimizu] Ready. Press Cmd+Ctrl+S to capture a region.");
 }
 
 - (void)setupStatusItem {
@@ -49,7 +49,7 @@
   _statusItem.button.image = icon;
 
   NSMenu *menu = [[NSMenu alloc] init];
-  [menu addItemWithTitle:@"Capture Region (⌘⇧S)"
+  [menu addItemWithTitle:@"Capture Region (⌘⌃S)"
                    action:@selector(triggerCapture)
             keyEquivalent:@""]
       .target = self;
