@@ -50,6 +50,10 @@ NSString *joinMeanings(const std::vector<std::string> &meanings) {
   return [parts componentsJoinedByString:@"; "];
 }
 
+NSString *utf8(const std::string &s) {
+  return [NSString stringWithUTF8String:s.c_str()];
+}
+
 } // namespace
 
 void LookupPopup::show(CGPoint screenPoint, const LookupResult &result) {
@@ -71,7 +75,7 @@ void LookupPopup::show(CGPoint screenPoint, const LookupResult &result) {
 
   if (!result.reason.empty()) {
     NSString *line = [NSString
-        stringWithFormat:@"%s  (%s)\n", result.surface.c_str(), result.reason.c_str()];
+        stringWithFormat:@"%@  (%@)\n", utf8(result.surface), utf8(result.reason)];
     [body appendAttributedString:[[NSAttributedString alloc] initWithString:line
                                                                    attributes:subAttrs]];
   }
@@ -81,8 +85,8 @@ void LookupPopup::show(CGPoint screenPoint, const LookupResult &result) {
     if (shown++ >= config::kMaxEntriesShown) break;
 
     NSString *headword = entry->kanji.empty()
-        ? [NSString stringWithUTF8String:entry->reading.c_str()]
-        : [NSString stringWithFormat:@"%s（%s）", entry->kanji.c_str(), entry->reading.c_str()];
+        ? utf8(entry->reading)
+        : [NSString stringWithFormat:@"%@（%@）", utf8(entry->kanji), utf8(entry->reading)];
     [body appendAttributedString:[[NSAttributedString alloc]
                                       initWithString:[headword stringByAppendingString:@"\n"]
                                           attributes:headAttrs]];

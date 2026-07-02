@@ -13,7 +13,6 @@ NSWindow *gResultWindow = nil;
 @interface MimizuResultView : NSView {
  @public
   CGImageRef image;
-  NSImage *nsImage;
   std::vector<TextLine> lines;
   const Lookup *lookup;
   double scaleX;
@@ -50,10 +49,12 @@ NSWindow *gResultWindow = nil;
 }
 
 - (void)drawRect:(NSRect)dirtyRect {
-  [nsImage drawInRect:self.bounds
-             fromRect:NSZeroRect
-            operation:NSCompositingOperationSourceOver
-             fraction:1.0];
+  CGContextRef ctx = NSGraphicsContext.currentContext.CGContext;
+  CGContextSaveGState(ctx);
+  CGContextTranslateCTM(ctx, 0, self.bounds.size.height);
+  CGContextScaleCTM(ctx, 1.0, -1.0);
+  CGContextDrawImage(ctx, NSRectToCGRect(self.bounds), image);
+  CGContextRestoreGState(ctx);
 
   if (hasHighlight) {
     [[NSColor colorWithCalibratedRed:1.0 green:0.85 blue:0.2 alpha:0.35] setFill];
@@ -149,8 +150,6 @@ void ResultOverlay::show(CGRect cocoaRect, CGImageRef capturedImage, std::vector
 
   MimizuResultView *view = [[MimizuResultView alloc] initWithFrame:NSRectFromCGRect(cocoaRect)];
   view->image = capturedImage;
-  view->nsImage = [[NSImage alloc] initWithCGImage:capturedImage
-                                               size:NSRectFromCGRect(cocoaRect).size];
   view->lines = std::move(lines);
   view->lookup = &lookup;
   size_t imgW = CGImageGetWidth(capturedImage);
