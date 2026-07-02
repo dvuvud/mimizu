@@ -4,10 +4,13 @@
 
 #include <algorithm>
 
+#import "KeyableWindow.h"
+
 #include "LookupPopup.h"
 
 namespace {
 NSWindow *gResultWindow = nil;
+void closeResultOverlay();
 }
 
 @interface MimizuResultView : NSView {
@@ -119,29 +122,50 @@ NSWindow *gResultWindow = nil;
 }
 
 - (void)mouseDown:(NSEvent *)event {
-  [gResultWindow orderOut:nil];
-  gResultWindow = nil;
+  closeResultOverlay();
+}
+
+- (void)rightMouseDown:(NSEvent *)event {
+  closeResultOverlay();
+}
+
+- (void)otherMouseDown:(NSEvent *)event {
+  closeResultOverlay();
+}
+
+- (void)scrollWheel:(NSEvent *)event {
+  closeResultOverlay();
 }
 
 - (void)keyDown:(NSEvent *)event {
-  if (event.keyCode == 53) {
-    [gResultWindow orderOut:nil];
-    gResultWindow = nil;
-  }
+  closeResultOverlay();
 }
 
 @end
 
+namespace {
+id gResignObserver = nil;
+
+void closeResultOverlay() {
+  if (gResignObserver) {
+    [[NSNotificationCenter defaultCenter] removeObserver:gResignObserver];
+    gResignObserver = nil;
+  }
+  LookupPopup::hide();
+  [gResultWindow orderOut:nil];
+  gResultWindow = nil;
+}
+} // namespace
+
 void ResultOverlay::show(CGRect cocoaRect, CGImageRef capturedImage, std::vector<TextLine> lines,
                           const Lookup &lookup) {
   if (!capturedImage) return;
-  [gResultWindow orderOut:nil];
-  gResultWindow = nil;
+  closeResultOverlay();
 
-  NSWindow *window = [[NSWindow alloc] initWithContentRect:NSRectFromCGRect(cocoaRect)
-                                                  styleMask:NSWindowStyleMaskBorderless
-                                                    backing:NSBackingStoreBuffered
-                                                      defer:NO];
+  NSWindow *window = [[KeyableWindow alloc] initWithContentRect:NSRectFromCGRect(cocoaRect)
+                                                       styleMask:NSWindowStyleMaskBorderless
+                                                         backing:NSBackingStoreBuffered
+                                                           defer:NO];
   window.level = NSScreenSaverWindowLevel;
   window.opaque = YES;
   window.acceptsMouseMovedEvents = YES;
@@ -160,6 +184,14 @@ void ResultOverlay::show(CGRect cocoaRect, CGImageRef capturedImage, std::vector
 
   window.contentView = view;
   gResultWindow = window;
+
+  gResignObserver = [[NSNotificationCenter defaultCenter]
+      addObserverForName:NSWindowDidResignKeyNotification
+                  object:window
+                   queue:nil
+              usingBlock:^(NSNotification *note) {
+                closeResultOverlay();
+              }];
 
   [window makeKeyAndOrderFront:nil];
   [window makeFirstResponder:view];

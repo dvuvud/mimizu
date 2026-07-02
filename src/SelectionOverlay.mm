@@ -2,6 +2,8 @@
 
 #import <AppKit/AppKit.h>
 
+#import "KeyableWindow.h"
+
 namespace {
 NSWindow *gOverlayWindow = nil;
 }
@@ -77,10 +79,10 @@ void SelectionOverlay::begin(std::function<void(bool, CGRect)> onComplete) {
   }
 
   NSRect screenFrame = screen.frame;
-  NSWindow *window = [[NSWindow alloc] initWithContentRect:screenFrame
-                                                  styleMask:NSWindowStyleMaskBorderless
-                                                    backing:NSBackingStoreBuffered
-                                                      defer:NO];
+  NSWindow *window = [[KeyableWindow alloc] initWithContentRect:screenFrame
+                                                       styleMask:NSWindowStyleMaskBorderless
+                                                         backing:NSBackingStoreBuffered
+                                                           defer:NO];
   window.level = NSScreenSaverWindowLevel;
   window.backgroundColor = [NSColor clearColor];
   window.opaque = NO;
