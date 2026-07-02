@@ -16,6 +16,7 @@ inline constexpr const char *kOCRLanguage = "ja";
 inline constexpr int kMaxLookupChars = 12;
 
 inline constexpr const char *kDictionaryPath = "data/dictionaries/JMdict_e.xml";
+inline constexpr const char *kHistoryPath = "data/history.log";
 
 inline constexpr double kPopupWidth = 380.0;
 inline constexpr double kPopupHeight = 160.0;

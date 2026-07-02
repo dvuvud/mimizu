@@ -9,6 +9,9 @@ screenshots/
 data/dictionaries/*.xml
 data/dictionaries/*.gz
 
+# personal lookup history
+data/history.log
+
 # OS files
 .DS_Store
 
