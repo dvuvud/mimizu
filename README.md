@@ -1,67 +1,84 @@
 # Mimizu
 
-**Mimizu** is a cross-platform screen capture tool with OCR and dictionary lookup capabilities.  
+Mimizu is a macOS tool for reading Japanese text that shows up on your screen but isn't selectable.
+Whether that be game UI, images, PDFs, video subtitles. Press the hotkey, drag a box around the text, 
+and Mimizu uses Vision framework to OCR it and lets you hover over any word for a dictionary lookup, 
+similar to rikaikun and yomichan but for pixels instead of a webpage's DOM.
 
-The macOS version is currently functional. Windows and Linux support are planned.
+All it does is the OCR and dictionary lookup. The lookup overlay runs
+above every other window so you don't have to switch apps to read something.
+If you want to extract the text to for example Anki, it has been made selectable 
+so it's easy to copy and bring over. Capture history is also saved in `data/history.log`
+for convenience.
 
-## Installation & Running
+## How to use it
 
-#### 1. Clone the repository
+1. `⌘⌃S` (Cmd+Ctrl+S) opens a full-screen selection overlay on top of
+   everything else.
+2. Drag a box around the (Japanese) text.
+3. Vision OCRs the region and an overlay of the capture replaces the live
+   view of that region.
+4. Then over over a given word in the overlay and a longest-match
+   dictionary lookup is performed, trying inflected forms too (polite, past, negative,
+   te-form, potential, passive, causative, i- and na-adjectives) and shows a
+   popup with readings and meanings.
+5. The recognized text is also selectable like normal text so you can click-drag to
+   select, `⌘C` to copy, `⌘A` to select all. Any other input (clicking
+   elsewhere, `Esc`, scrolling, any other keypress, or switching to another
+   window or app) dismisses the overlay.
+
+Each capture appends one line to `data/history.log`: the raw OCR'd text of
+that region, logged once per capture, no dictionary info attached. No
+screenshots or images are ever saved to disk.
+
+## Setup
+
+### 1. Get JMdict
+
+Mimizu's dictionary lookups use [JMdict](https://www.edrdg.org/jmdict/j_jmdict.html),
+which is a free Japanese-English dictionary from EDRDG.
+Download the English-only edition into `data/dictionaries/`:
+
 ```bash
-git clone https://github.com/yourusername/mimizu.git
-cd mimizu
+curl -L -o data/dictionaries/JMdict_e.gz https://ftp.edrdg.org/pub/Nihongo/JMdict_e.gz
+gunzip data/dictionaries/JMdict_e.gz
+mv data/dictionaries/JMdict_e data/dictionaries/JMdict_e.xml
 ```
 
-### macOS
+The file is around 40MB uncompressed and is NOT committed to the repo, see
+`.gitignore`.
 
-#### 2. Install Python dependencies
+### 2. Build and run
+
 ```bash
-pip install -r requirements.txt
+make run
 ```
 
-#### 3. Build and run the program
-```bash
-make macos
-```
+This builds `build/Mimizu.app` (a signed `.app` bundle, not a bare binary)
+and launches it. Grant it Accessibility permission (for the global hotkey)
+and Screen Recording permission (for capture) in System Settings, under
+Privacy & Security. Look for "Mimizu" in each list.
 
->You may need to grant **Screen Recording** and **Accessibility** permissions to the terminal >in **macOS System Settings**.
+The build is ad-hoc signed, not signed with a paid Apple Developer
+certificate, so these permission grants can reset after a rebuild.
+If capture or the hotkey stops working after pulling new code and
+rebuilding, remove the Mimizu app from Accessibility and Screen Recording
+permissions entirely and re-add the new build instead.
 
-### Linux (X11)
+Mimizu runs as a menu-bar-only background app with no Dock icon. Click its
+menu bar icon to trigger a capture manually or to quit.
 
-#### 2. Install Python dependencies
-```bash
-pip install -r requirements.txt
-```
+## Configuration
 
-#### 3. Install Gtk dependencies
-e.g. on Debian:
-```
-sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-3.0 libcairo2 gtk3
-```
+Everything tunable is in [`Config.h`](Config.h): hotkey, popup size and
+opacity, OCR language, dictionary path. Edit it and run `make` again to
+apply.
 
-#### 3. Build and run the program
-```bash
-make linux
-```
+## Known limitations
 
-You may need to grant **Screen Recording** and **Accessibility** permissions to the terminal in **macOS System Settings**.
-
-## Keybinds & Settings
-
-As of now, Mimizu is operated entirely via keyboard shortcuts.
-The main hotkey triggers the screen selection and OCR workflow.
-All keybinds and related settings are defined in [config.py](https://github.com/dvuvud/mimizu/blob/main/config.py) and can be edited as preferred.
-
-### Defaults
-
-| Value              | Description                            |
-|--------------------|----------------------------------------|
-| `<ctrl>+<shift>+s` | Start screen capture and OCR workflow  |
-| `Esc`              | Exit program                           |
-| `False`            | Auto save screen captures              |
-| `captures/`        | Folder for saved screen captures       |
-| `False`            | Display debug messages                 |
-| `400`              | Lookup window width                    |
-| `300`              | Lookup window height                   |
-| `0.95`             | Lookup window alpha                    |
-
+- Single (main) display only.
+- The deinflection table covers common verb and adjective conjugations, not
+  every possible form. Unusual or archaic conjugations may not resolve.
+- Character hit-testing assumes text stays within the Basic Multilingual
+  Plane, true for almost all Japanese, so rare supplementary-plane
+  characters may be off by a position.
