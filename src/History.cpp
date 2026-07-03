@@ -4,6 +4,7 @@
 #include <fstream>
 
 #include "Config.h"
+#include "ResourcePaths.h"
 
 namespace {
 
@@ -21,7 +22,7 @@ std::string timestamp() {
 void History::record(const LookupResult &result) {
   if (result.entries.empty()) return;
 
-  std::ofstream out(config::kHistoryPath, std::ios::app);
+  std::ofstream out(paths::resolve(config::kHistoryPath), std::ios::app);
   if (!out) return;
 
   const DictEntry *entry = result.entries.front();

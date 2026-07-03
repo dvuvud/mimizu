@@ -8,6 +8,7 @@
 #include "Dictionary.h"
 #include "Lookup.h"
 #include "OCREngine.h"
+#include "ResourcePaths.h"
 #include "ResultOverlay.h"
 #include "ScreenCapture.h"
 #include "SelectionOverlay.h"
@@ -25,11 +26,12 @@
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
   [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
 
-  NSLog(@"[Mimizu] Loading dictionary from %s ...", config::kDictionaryPath);
-  if (!_dictionary.load(config::kDictionaryPath)) {
+  std::string dictionaryPath = paths::resolve(config::kDictionaryPath);
+  NSLog(@"[Mimizu] Loading dictionary from %s ...", dictionaryPath.c_str());
+  if (!_dictionary.load(dictionaryPath)) {
     NSLog(@"[Mimizu] WARNING: dictionary failed to load (%s). Lookups will return nothing. "
           @"See README for how to fetch JMdict_e.xml.",
-          config::kDictionaryPath);
+          dictionaryPath.c_str());
   } else {
     NSLog(@"[Mimizu] Dictionary ready: %zu entries", _dictionary.entryCount());
   }
