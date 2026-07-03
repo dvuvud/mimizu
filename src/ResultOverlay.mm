@@ -14,16 +14,128 @@ NSWindow *gResultWindow = nil;
 void closeResultOverlay();
 }
 
-@interface MimizuResultView : NSView {
+@interface MimizuLineTextView : NSTextView {
  @public
-  CGImageRef image;
-  std::vector<TextLine> lines;
+  std::string lineText;
+  std::vector<CGRect> localCharBoxes;
   const Lookup *lookup;
-  double scaleX;
-  double scaleY;
   CGRect highlightRect;
   BOOL hasHighlight;
   std::string lastLoggedSurface;
+}
+@end
+
+@implementation MimizuLineTextView
+
+- (BOOL)isFlipped {
+  return YES;
+}
+
+- (void)updateTrackingAreas {
+  [super updateTrackingAreas];
+  for (NSTrackingArea *area in self.trackingAreas) [self removeTrackingArea:area];
+  NSTrackingAreaOptions opts = NSTrackingMouseMoved | NSTrackingMouseEnteredAndExited |
+                                NSTrackingActiveAlways | NSTrackingInVisibleRect;
+  NSTrackingArea *area = [[NSTrackingArea alloc] initWithRect:self.bounds
+                                                       options:opts
+                                                         owner:self
+                                                      userInfo:nil];
+  [self addTrackingArea:area];
+}
+
+- (BOOL)performKeyEquivalent:(NSEvent *)event {
+  if (self.window.firstResponder == self && (event.modifierFlags & NSEventModifierFlagCommand)) {
+    NSString *chars = event.charactersIgnoringModifiers.lowercaseString;
+    if ([chars isEqualToString:@"c"]) {
+      [self copy:nil];
+      return YES;
+    }
+    if ([chars isEqualToString:@"a"]) {
+      [self selectAll:nil];
+      return YES;
+    }
+  }
+  return [super performKeyEquivalent:event];
+}
+
+- (void)keyDown:(NSEvent *)event {
+  closeResultOverlay();
+}
+
+- (void)rightMouseDown:(NSEvent *)event {
+  closeResultOverlay();
+}
+
+- (void)otherMouseDown:(NSEvent *)event {
+  closeResultOverlay();
+}
+
+- (void)scrollWheel:(NSEvent *)event {
+  closeResultOverlay();
+}
+
+- (size_t)charIndexAtLocalX:(double)x {
+  if (localCharBoxes.empty()) return 0;
+  size_t best = 0;
+  for (size_t i = 0; i < localCharBoxes.size(); ++i) {
+    if (localCharBoxes[i].origin.x <= x) best = i;
+    else break;
+  }
+  return best;
+}
+
+- (void)mouseMoved:(NSEvent *)event {
+  NSPoint p = [self convertPoint:event.locationInWindow fromView:nil];
+  size_t idx = [self charIndexAtLocalX:p.x];
+  auto result = lookup->lookupAt(lineText, idx);
+  if (!result) {
+    if (hasHighlight) {
+      hasHighlight = NO;
+      [self setNeedsDisplay:YES];
+    }
+    LookupPopup::hide();
+    return;
+  }
+
+  size_t endIdx = std::min(idx + result->charLength, localCharBoxes.size());
+  CGRect unionBox = localCharBoxes[idx];
+  for (size_t i = idx; i < endIdx; ++i) unionBox = CGRectUnion(unionBox, localCharBoxes[i]);
+  highlightRect = unionBox;
+  hasHighlight = YES;
+  [self setNeedsDisplay:YES];
+
+  NSPoint screenPoint = [self.window convertPointToScreen:event.locationInWindow];
+  LookupPopup::show(CGPointMake(screenPoint.x, screenPoint.y), *result);
+  if (result->surface != lastLoggedSurface) {
+    History::record(*result);
+    lastLoggedSurface = result->surface;
+  }
+}
+
+- (void)mouseExited:(NSEvent *)event {
+  hasHighlight = NO;
+  [self setNeedsDisplay:YES];
+  LookupPopup::hide();
+}
+
+- (void)drawRect:(NSRect)dirtyRect {
+  [super drawRect:dirtyRect];
+
+  if (hasHighlight) {
+    [[NSColor colorWithCalibratedRed:1.0 green:0.85 blue:0.2 alpha:0.35] setFill];
+    NSRectFillUsingOperation(NSRectFromCGRect(highlightRect), NSCompositingOperationSourceOver);
+    [[NSColor colorWithCalibratedRed:1.0 green:0.7 blue:0.0 alpha:0.9] setStroke];
+    NSBezierPath *path = [NSBezierPath bezierPathWithRect:NSRectFromCGRect(highlightRect)];
+    path.lineWidth = 1.5;
+    [path stroke];
+  }
+}
+
+@end
+
+@interface MimizuResultView : NSView {
+ @public
+  CGImageRef image;
 }
 @end
 
@@ -41,18 +153,6 @@ void closeResultOverlay();
   if (image) CGImageRelease(image);
 }
 
-- (void)updateTrackingAreas {
-  [super updateTrackingAreas];
-  for (NSTrackingArea *area in self.trackingAreas) [self removeTrackingArea:area];
-  NSTrackingAreaOptions opts = NSTrackingMouseMoved | NSTrackingMouseEnteredAndExited |
-                                NSTrackingActiveAlways | NSTrackingInVisibleRect;
-  NSTrackingArea *area = [[NSTrackingArea alloc] initWithRect:self.bounds
-                                                       options:opts
-                                                         owner:self
-                                                      userInfo:nil];
-  [self addTrackingArea:area];
-}
-
 - (void)drawRect:(NSRect)dirtyRect {
   CGContextRef ctx = NSGraphicsContext.currentContext.CGContext;
   CGContextSaveGState(ctx);
@@ -60,71 +160,6 @@ void closeResultOverlay();
   CGContextScaleCTM(ctx, 1.0, -1.0);
   CGContextDrawImage(ctx, NSRectToCGRect(self.bounds), image);
   CGContextRestoreGState(ctx);
-
-  if (hasHighlight) {
-    [[NSColor colorWithCalibratedRed:1.0 green:0.85 blue:0.2 alpha:0.35] setFill];
-    NSRectFillUsingOperation(NSRectFromCGRect(highlightRect), NSCompositingOperationSourceOver);
-    [[NSColor colorWithCalibratedRed:1.0 green:0.7 blue:0.0 alpha:0.9] setStroke];
-    NSBezierPath *path = [NSBezierPath bezierPathWithRect:NSRectFromCGRect(highlightRect)];
-    path.lineWidth = 1.5;
-    [path stroke];
-  }
-}
-
-- (size_t)charIndexInLine:(const TextLine &)line atImageX:(double)x {
-  if (line.charBoxes.empty()) return 0;
-  size_t best = 0;
-  for (size_t i = 0; i < line.charBoxes.size(); ++i) {
-    if (line.charBoxes[i].origin.x <= x) best = i;
-    else break;
-  }
-  return best;
-}
-
-- (void)handleMouseAt:(NSPoint)viewPoint screenPoint:(NSPoint)screenPoint {
-  CGPoint imgPoint = CGPointMake(viewPoint.x / scaleX, viewPoint.y / scaleY);
-
-  for (const TextLine &line : lines) {
-    CGRect padded = CGRectInset(line.box, -2, -4);
-    if (!CGRectContainsPoint(padded, imgPoint)) continue;
-
-    size_t idx = [self charIndexInLine:line atImageX:imgPoint.x];
-    auto result = lookup->lookupAt(line.text, idx);
-    if (!result) break;
-
-    size_t endIdx = std::min(idx + result->charLength, line.charBoxes.size());
-    CGRect unionBox = line.charBoxes[idx];
-    for (size_t i = idx; i < endIdx; ++i) unionBox = CGRectUnion(unionBox, line.charBoxes[i]);
-
-    highlightRect = CGRectMake(unionBox.origin.x * scaleX, unionBox.origin.y * scaleY,
-                                unionBox.size.width * scaleX, unionBox.size.height * scaleY);
-    hasHighlight = YES;
-    [self setNeedsDisplay:YES];
-    LookupPopup::show(CGPointMake(screenPoint.x, screenPoint.y), *result);
-    if (result->surface != lastLoggedSurface) {
-      History::record(*result);
-      lastLoggedSurface = result->surface;
-    }
-    return;
-  }
-
-  if (hasHighlight) {
-    hasHighlight = NO;
-    [self setNeedsDisplay:YES];
-  }
-  LookupPopup::hide();
-}
-
-- (void)mouseMoved:(NSEvent *)event {
-  NSPoint viewPoint = [self convertPoint:event.locationInWindow fromView:nil];
-  NSPoint screenPoint = [self.window convertPointToScreen:event.locationInWindow];
-  [self handleMouseAt:viewPoint screenPoint:screenPoint];
-}
-
-- (void)mouseExited:(NSEvent *)event {
-  hasHighlight = NO;
-  [self setNeedsDisplay:YES];
-  LookupPopup::hide();
 }
 
 - (void)mouseDown:(NSEvent *)event {
@@ -180,13 +215,66 @@ void ResultOverlay::show(CGRect cocoaRect, CGImageRef capturedImage, std::vector
 
   MimizuResultView *view = [[MimizuResultView alloc] initWithFrame:NSRectFromCGRect(cocoaRect)];
   view->image = capturedImage;
-  view->lines = std::move(lines);
-  view->lookup = &lookup;
+
   size_t imgW = CGImageGetWidth(capturedImage);
   size_t imgH = CGImageGetHeight(capturedImage);
-  view->scaleX = imgW ? cocoaRect.size.width / imgW : 1.0;
-  view->scaleY = imgH ? cocoaRect.size.height / imgH : 1.0;
-  view->hasHighlight = NO;
+  double scaleX = imgW ? cocoaRect.size.width / imgW : 1.0;
+  double scaleY = imgH ? cocoaRect.size.height / imgH : 1.0;
+
+  for (const TextLine &line : lines) {
+    if (line.text.empty() || line.charBoxes.empty()) continue;
+
+    NSString *nsText = [NSString stringWithUTF8String:line.text.c_str()];
+    if (!nsText) continue;
+
+    CGFloat fontSize = std::max(9.0, line.box.size.height * scaleY * 0.85);
+    NSFont *font = [NSFont systemFontOfSize:fontSize];
+    NSSize measured = [nsText sizeWithAttributes:@{NSFontAttributeName : font}];
+
+    double viewX = line.box.origin.x * scaleX;
+    double viewY = line.box.origin.y * scaleY;
+    double viewW = std::max(line.box.size.width * scaleX, measured.width + 6);
+    double viewH = std::max(line.box.size.height * scaleY, measured.height);
+
+    MimizuLineTextView *lineView =
+        [[MimizuLineTextView alloc] initWithFrame:NSMakeRect(viewX, viewY, viewW, viewH)];
+    lineView.editable = NO;
+    lineView.richText = NO;
+    lineView.drawsBackground = NO;
+    lineView.selectable = YES;
+    lineView.textContainerInset = NSZeroSize;
+    lineView.textContainer.lineFragmentPadding = 0;
+    lineView.textContainer.widthTracksTextView = NO;
+    lineView.textContainer.containerSize = NSMakeSize(CGFLOAT_MAX, CGFLOAT_MAX);
+    lineView.horizontallyResizable = YES;
+    lineView.insertionPointColor = [NSColor clearColor];
+    lineView.selectedTextAttributes = @{
+      NSBackgroundColorAttributeName : [NSColor colorWithCalibratedRed:0.2
+                                                                   green:0.5
+                                                                    blue:1.0
+                                                                   alpha:0.4]
+    };
+    [lineView.textStorage
+        setAttributedString:[[NSAttributedString alloc]
+                                 initWithString:nsText
+                                     attributes:@{
+                                       NSFontAttributeName : font,
+                                       NSForegroundColorAttributeName : [NSColor clearColor]
+                                     }]];
+
+    lineView->lineText = line.text;
+    lineView->lookup = &lookup;
+    lineView->hasHighlight = NO;
+    lineView->localCharBoxes.reserve(line.charBoxes.size());
+    for (const CGRect &charBox : line.charBoxes) {
+      lineView->localCharBoxes.push_back(
+          CGRectMake((charBox.origin.x - line.box.origin.x) * scaleX,
+                     (charBox.origin.y - line.box.origin.y) * scaleY, charBox.size.width * scaleX,
+                     charBox.size.height * scaleY));
+    }
+
+    [view addSubview:lineView];
+  }
 
   window.contentView = view;
   gResultWindow = window;
