@@ -1,8 +1,8 @@
 #pragma once
 
-#include "Lookup.h"
+#include <string>
 
 class History {
 public:
-  static void record(const LookupResult &result);
+  static void record(const std::string &capturedText);
 };

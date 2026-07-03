@@ -6,7 +6,6 @@
 
 #import "KeyableWindow.h"
 
-#include "History.h"
 #include "LookupPopup.h"
 
 namespace {
@@ -21,7 +20,6 @@ void closeResultOverlay();
   const Lookup *lookup;
   CGRect highlightRect;
   BOOL hasHighlight;
-  std::string lastLoggedSurface;
 }
 @end
 
@@ -106,10 +104,6 @@ void closeResultOverlay();
 
   NSPoint screenPoint = [self.window convertPointToScreen:event.locationInWindow];
   LookupPopup::show(CGPointMake(screenPoint.x, screenPoint.y), *result);
-  if (result->surface != lastLoggedSurface) {
-    History::record(*result);
-    lastLoggedSurface = result->surface;
-  }
 }
 
 - (void)mouseExited:(NSEvent *)event {

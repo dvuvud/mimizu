@@ -6,6 +6,7 @@
 #include "Config.h"
 #include "Deinflector.h"
 #include "Dictionary.h"
+#include "History.h"
 #include "Lookup.h"
 #include "OCREngine.h"
 #include "ResourcePaths.h"
@@ -100,6 +101,13 @@
 
     std::vector<TextLine> lines = ocr->recognize(image);
     if (config::kDebugMode) NSLog(@"[Mimizu] OCR found %zu line(s)", lines.size());
+
+    std::string capturedText;
+    for (size_t i = 0; i < lines.size(); ++i) {
+      if (i) capturedText += " / ";
+      capturedText += lines[i].text;
+    }
+    History::record(capturedText);
 
     ResultOverlay::show(rect, image, std::move(lines), *lookup);
   });
