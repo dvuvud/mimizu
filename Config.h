@@ -4,11 +4,13 @@
 
 namespace config {
 
-inline constexpr unsigned short kActivationKeyCode = 0x01;
+inline constexpr uint64_t kModifierFlagShift = 1ULL << 17;
 inline constexpr uint64_t kModifierFlagControl = 1ULL << 18;
+inline constexpr uint64_t kModifierFlagOption = 1ULL << 19;
 inline constexpr uint64_t kModifierFlagCommand = 1ULL << 20;
-inline constexpr uint64_t kActivationModifierMask =
-    kModifierFlagCommand | kModifierFlagControl;
+
+inline constexpr const char *kSettingsPath = "data/settings.txt";
+inline constexpr const char *kDefaultHotkey = "section";
 
 inline constexpr bool kDebugMode = false;
 

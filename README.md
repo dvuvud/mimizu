@@ -13,7 +13,8 @@ for convenience.
 
 ## How to use it
 
-1. `⌘⌃S` (Cmd+Ctrl+S) opens a full-screen selection overlay on top of
+1. The hotkey (`section` by default, the unlabeled key next to left shift on
+   most European keyboards) opens a full-screen selection overlay on top of
    everything else.
 2. Drag a box around the (Japanese) text.
 3. Vision OCRs the region and an overlay of the capture replaces the live
@@ -70,9 +71,27 @@ menu bar icon to trigger a capture manually or to quit.
 
 ## Configuration
 
-Everything tunable is in [`Config.h`](Config.h): hotkey, popup size and
+The hotkey is read from `data/settings.txt`, created with a default the
+first time Mimizu runs. Open it from the menu bar icon ("Open Settings
+File"), edit it, then choose "Reload Settings" to apply the change without
+restarting. Format:
+
+```
+hotkey = section
+```
+
+or with modifiers, joined by `+`:
+
+```
+hotkey = cmd+ctrl+s
+```
+
+Supported modifiers: `cmd`, `ctrl`, `opt`, `shift`. Supported keys: `a`-`z`,
+`0`-`9`, `section`, `space`, `tab`, `return`, `escape`.
+
+Everything else tunable is in [`Config.h`](Config.h): popup size and
 opacity, OCR language, dictionary path. Edit it and run `make` again to
-apply.
+apply (remember to reapply permissions if it stops working).
 
 ## Known limitations
 

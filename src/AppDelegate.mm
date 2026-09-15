@@ -13,6 +13,7 @@
 #include "ResultOverlay.h"
 #include "ScreenCapture.h"
 #include "SelectionOverlay.h"
+#include "Settings.h"
 
 @implementation AppDelegate {
   NSStatusItem *_statusItem;
@@ -20,6 +21,7 @@
   Deinflector _deinflector;
   std::unique_ptr<Lookup> _lookup;
   OCREngine _ocrEngine;
+  Settings _settings;
   id _globalMonitor;
   id _localMonitor;
 }
@@ -38,10 +40,13 @@
   }
   _lookup = std::make_unique<Lookup>(_dictionary, _deinflector);
 
+  _settings = Settings::load();
+
   [self setupStatusItem];
   [self setupHotkey];
 
-  NSLog(@"[Mimizu] Ready. Press Cmd+Ctrl+S to capture a region.");
+  NSLog(@"[Mimizu] Ready. Hotkey: %s (edit %s and choose Reload Settings to change)",
+        _settings.hotkeyDescription.c_str(), _settings.filePath().c_str());
 }
 
 - (void)setupStatusItem {
@@ -52,9 +57,14 @@
   _statusItem.button.image = icon;
 
   NSMenu *menu = [[NSMenu alloc] init];
-  [menu addItemWithTitle:@"Capture Region (⌘⌃S)"
-                   action:@selector(triggerCapture)
+  [menu addItemWithTitle:@"Capture Region" action:@selector(triggerCapture) keyEquivalent:@""]
+      .target = self;
+  [menu addItem:[NSMenuItem separatorItem]];
+  [menu addItemWithTitle:@"Open Settings File"
+                   action:@selector(openSettingsFile)
             keyEquivalent:@""]
+      .target = self;
+  [menu addItemWithTitle:@"Reload Settings" action:@selector(reloadSettings) keyEquivalent:@""]
       .target = self;
   [menu addItem:[NSMenuItem separatorItem]];
   [menu addItemWithTitle:@"Quit Mimizu" action:@selector(terminate:) keyEquivalent:@"q"].target =
@@ -62,12 +72,33 @@
   _statusItem.menu = menu;
 }
 
+- (void)openSettingsFile {
+  NSString *path = [NSString stringWithUTF8String:_settings.filePath().c_str()];
+  [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:path]];
+}
+
+- (void)reloadSettings {
+  _settings = Settings::load();
+  [self setupHotkey];
+  NSLog(@"[Mimizu] Settings reloaded. Hotkey: %s", _settings.hotkeyDescription.c_str());
+}
+
 - (void)setupHotkey {
+  if (_globalMonitor) {
+    [NSEvent removeMonitor:_globalMonitor];
+    _globalMonitor = nil;
+  }
+  if (_localMonitor) {
+    [NSEvent removeMonitor:_localMonitor];
+    _localMonitor = nil;
+  }
+
   NSEventMask mask = NSEventMaskKeyDown;
+  unsigned short keyCode = _settings.hotkey.keyCode;
+  NSEventModifierFlags modifierMask = (NSEventModifierFlags)_settings.hotkey.modifierMask;
   auto matches = ^BOOL(NSEvent *event) {
     NSEventModifierFlags flags = event.modifierFlags & NSEventModifierFlagDeviceIndependentFlagsMask;
-    return event.keyCode == config::kActivationKeyCode &&
-           flags == (NSEventModifierFlags)config::kActivationModifierMask;
+    return event.keyCode == keyCode && flags == modifierMask;
   };
 
   __weak AppDelegate *weakSelf = self;
