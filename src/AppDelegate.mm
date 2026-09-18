@@ -24,6 +24,7 @@
   Settings _settings;
   id _globalMonitor;
   id _localMonitor;
+  BOOL _isCapturing;
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
@@ -118,15 +119,28 @@
 }
 
 - (void)triggerCapture {
+  if (_isCapturing) {
+    if (config::kDebugMode) NSLog(@"[Mimizu] Capture already in progress, ignoring hotkey");
+    return;
+  }
+  _isCapturing = YES;
+
   Lookup *lookup = _lookup.get();
   OCREngine *ocr = &_ocrEngine;
+  __weak AppDelegate *weakSelf = self;
 
-  SelectionOverlay::begin([lookup, ocr](bool ok, CGRect rect) {
-    if (!ok) return;
+  SelectionOverlay::begin([weakSelf, lookup, ocr](bool ok, CGRect rect) {
+    __strong AppDelegate *strongSelf = weakSelf;
+
+    if (!ok) {
+      strongSelf->_isCapturing = NO;
+      return;
+    }
 
     CGImageRef image = ScreenCapture::captureRect(rect);
     if (!image) {
       NSLog(@"[Mimizu] Capture failed (check Screen Recording permission)");
+      strongSelf->_isCapturing = NO;
       return;
     }
 
@@ -141,6 +155,7 @@
     History::record(capturedText);
 
     ResultOverlay::show(rect, image, std::move(lines), *lookup);
+    strongSelf->_isCapturing = NO;
   });
 }
 
