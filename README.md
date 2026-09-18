@@ -1,6 +1,6 @@
 # Mimizu
 
-<img width="2880" height="1740" alt="Skärminspelning 2026-09-18 kl  09 01 58" src="https://github.com/user-attachments/assets/5aaadb73-3414-4c9d-bace-071c3cded8a5" />
+<img width="2880" height="1740" alt="Skärminspelning 2026-09-18 kl  09 20 57" src="https://github.com/user-attachments/assets/23dfdc83-25c6-4319-b4c0-28277fb528b1" />
 
 Mimizu is a macOS tool for reading Japanese text that shows up on your screen but isn't selectable.
 Whether that be game UI, images, PDFs, video subtitles. Press the hotkey, drag a box around the text, 
