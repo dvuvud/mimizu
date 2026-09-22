@@ -1,8 +1,52 @@
 #include "Lookup.h"
 
+#include <unordered_set>
+
 #include "Config.h"
 #include "Deinflector.h"
 #include "Utf8.h"
+
+namespace {
+
+constexpr int kMaxChainDepth = 3;
+
+struct ChainResult {
+  std::string reason;
+  std::vector<const DictEntry *> entries;
+};
+
+std::optional<ChainResult> deinflectChain(const Dictionary &dictionary,
+                                           const Deinflector &deinflector,
+                                           const std::string &surface) {
+  struct Item {
+    std::string form;
+    std::string reason;
+  };
+
+  std::vector<Item> frontier = {{surface, ""}};
+  std::unordered_set<std::string> visited = {surface};
+
+  for (int depth = 0; depth < kMaxChainDepth; ++depth) {
+    std::vector<Item> next;
+    for (const Item &item : frontier) {
+      for (const Deinflection &d : deinflector.candidates(item.form)) {
+        if (visited.count(d.baseForm)) continue;
+        visited.insert(d.baseForm);
+
+        std::string reason = item.reason.empty() ? d.reason : item.reason + ", " + d.reason;
+        auto entries = dictionary.lookupExact(d.baseForm);
+        if (!entries.empty()) return ChainResult{reason, entries};
+
+        next.push_back({d.baseForm, reason});
+      }
+    }
+    frontier = std::move(next);
+    if (frontier.empty()) break;
+  }
+  return std::nullopt;
+}
+
+} // namespace
 
 Lookup::Lookup(const Dictionary &dictionary, const Deinflector &deinflector)
     : dictionary_(dictionary), deinflector_(deinflector) {}
@@ -20,10 +64,8 @@ std::optional<LookupResult> Lookup::lookupAt(const std::string &lineUtf8,
     auto entries = dictionary_.lookupExact(candidate);
     if (!entries.empty()) return LookupResult{candidate, len, "", entries};
 
-    for (const Deinflection &d : deinflector_.candidates(candidate)) {
-      auto deinflected = dictionary_.lookupExact(d.baseForm);
-      if (!deinflected.empty()) return LookupResult{candidate, len, d.reason, deinflected};
-    }
+    if (auto chain = deinflectChain(dictionary_, deinflector_, candidate))
+      return LookupResult{candidate, len, chain->reason, chain->entries};
   }
 
   return std::nullopt;

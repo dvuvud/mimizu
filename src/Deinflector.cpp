@@ -38,9 +38,17 @@ Deinflector::Deinflector() {
 }
 
 void Deinflector::addGodanRules() {
+  static const std::vector<std::string> progressiveTails = {
+      "いる", "います", "いた", "いました", "いない", "いません",
+      "る",   "た",     "ない", "も",       "から"};
+
   for (const GodanColumn &c : godanColumns()) {
     auto add = [&](const std::string &suffix, const std::string &reason) {
       rules_.push_back({suffix, c.dict, reason});
+    };
+    auto addChain = [&](const std::string &auxStem) {
+      for (const std::string &tail : progressiveTails)
+        rules_.push_back({auxStem + "て" + tail, auxStem + "る", "progressive"});
     };
     add(c.iStem + "ます", "polite");
     add(c.iStem + "ました", "polite past");
@@ -61,20 +69,36 @@ void Deinflector::addGodanRules() {
     add(c.aStem + "せない", "causative negative");
     add(c.aStem + "せた", "causative past");
     add(c.aStem + "せられる", "causative passive");
-    add(c.aStem + "させられる", "causative passive");
+    add(c.aStem + "せられない", "causative passive negative");
+    add(c.aStem + "せられなかった", "causative passive past negative");
+    add(c.aStem + "せられた", "causative passive past");
+    add(c.aStem + "せられます", "causative passive polite");
+    add(c.aStem + "せられました", "causative passive polite past");
+    add(c.aStem + "せられません", "causative passive polite negative");
+    add(c.aStem + "せられませんでした", "causative passive polite past negative");
+    if (c.dict != "す") {
+      add(c.aStem + "される", "causative passive (contracted)");
+      add(c.aStem + "されない", "causative passive negative (contracted)");
+      add(c.aStem + "されなかった", "causative passive past negative (contracted)");
+      add(c.aStem + "された", "causative passive past (contracted)");
+      add(c.aStem + "されます", "causative passive polite (contracted)");
+      add(c.aStem + "されました", "causative passive polite past (contracted)");
+      add(c.aStem + "されません", "causative passive polite negative (contracted)");
+      add(c.aStem + "されませんでした", "causative passive polite past negative (contracted)");
+    }
     add(c.eStem + "る", "potential");
     add(c.eStem + "ば", "conditional");
     add(c.eStem, "imperative");
     add(c.oStem + "う", "volitional");
     add(c.teOn, "te-form");
     add(c.taOn, "past");
-    for (const std::string &tail :
-         {std::string("いる"), std::string("います"), std::string("いた"),
-          std::string("いました"), std::string("いない"), std::string("いません"),
-          std::string("る"), std::string("た"), std::string("ない"), std::string("も"),
-          std::string("から")}) {
-      add(c.teOn + tail, "progressive/te-form");
-    }
+    for (const std::string &tail : progressiveTails) add(c.teOn + tail, "progressive/te-form");
+
+    addChain(c.aStem + "られ");
+    addChain(c.aStem + "せ");
+    addChain(c.aStem + "せられ");
+    if (c.dict != "す") addChain(c.aStem + "され");
+    addChain(c.eStem);
   }
 }
 
@@ -97,6 +121,13 @@ void Deinflector::addIchidanRules() {
       {"させない", "causative negative"},
       {"させた", "causative past"},
       {"させられる", "causative passive"},
+      {"させられない", "causative passive negative"},
+      {"させられなかった", "causative passive past negative"},
+      {"させられた", "causative passive past"},
+      {"させられます", "causative passive polite"},
+      {"させられました", "causative passive polite past"},
+      {"させられません", "causative passive polite negative"},
+      {"させられませんでした", "causative passive polite past negative"},
       {"よう", "volitional"},
       {"れば", "conditional"},
       {"ろ", "imperative"},
@@ -114,6 +145,13 @@ void Deinflector::addIchidanRules() {
       {"てない", "progressive negative (colloquial)"},
   };
   for (const auto &[suffix, reason] : suffixes) rules_.push_back({suffix, "る", reason});
+
+  static const std::vector<std::string> progressiveTails = {
+      "いる", "います", "いた", "いました", "いない", "いません",
+      "る",   "た",     "ない", "も",       "から"};
+  for (const std::string &aux : {std::string("られ"), std::string("させ"), std::string("させられ")})
+    for (const std::string &tail : progressiveTails)
+      rules_.push_back({aux + "て" + tail, aux + "る", "progressive"});
 }
 
 void Deinflector::addAdjectiveRules() {
