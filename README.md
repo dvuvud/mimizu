@@ -15,8 +15,7 @@ for convenience.
 
 ## How to use it
 
-1. The hotkey (`section` by default, the unlabeled key next to left shift on
-   most European keyboards) opens a full-screen selection overlay on top of
+1. The hotkey (`section` by default, the key labeled "§" to the left of "1") opens a full-screen selection overlay on top of
    everything else.
 2. Drag a box around the (Japanese) text.
 3. Vision OCRs the region and an overlay of the capture replaces the live
