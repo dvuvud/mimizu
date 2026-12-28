@@ -9,6 +9,7 @@ APP_CONTENTS := $(APP)/Contents
 APP_BIN := $(APP_CONTENTS)/MacOS/mimizu
 APP_ICON := $(APP_CONTENTS)/Resources/AppIcon.icns
 BUNDLE_ID := com.mimizu.app
+SIGN_ID ?= $(shell security find-identity -p codesigning | grep -q "Mimizu Dev" && echo "Mimizu Dev" || echo -)
 
 CXXFLAGS := -std=c++17 -O2 -Wall -Wno-unused-parameter -fobjc-arc -I. -Isrc -MMD -MP
 FRAMEWORKS := -framework Cocoa -framework Vision -framework CoreGraphics -framework Carbon -framework ScreenCaptureKit -framework ApplicationServices
@@ -36,7 +37,7 @@ app: $(BIN)
 	cp $(BIN) $(APP_BIN)
 	cp Info.plist $(APP_CONTENTS)/Info.plist
 	$(MAKE) $(APP_ICON)
-	codesign --force --deep --sign - --identifier $(BUNDLE_ID) $(APP)
+	codesign --force --deep --sign "$(SIGN_ID)" --identifier $(BUNDLE_ID) $(APP)
 
 $(APP_ICON): assets/mimizu_icon.png
 	mkdir -p $(APP_CONTENTS)/Resources
