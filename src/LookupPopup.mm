@@ -13,7 +13,7 @@ void ensurePanel() {
   if (gPanel) return;
 
   gPanel = [[NSPanel alloc]
-      initWithContentRect:NSMakeRect(0, 0, config::kPopupWidth, config::kPopupHeight)
+      initWithContentRect:NSMakeRect(0, 0, config::kPopupWidth, config::kPopupMaxHeight)
                 styleMask:NSWindowStyleMaskNonactivatingPanel | NSWindowStyleMaskBorderless
                   backing:NSBackingStoreBuffered
                     defer:NO];
@@ -73,16 +73,10 @@ void LookupPopup::show(CGPoint screenPoint, const LookupResult &result) {
     NSForegroundColorAttributeName : [NSColor colorWithWhite:0.92 alpha:1.0]
   };
 
-  if (!result.reason.empty()) {
-    NSString *line = [NSString
-        stringWithFormat:@"%@  (%@)\n", utf8(result.surface), utf8(result.reason)];
-    [body appendAttributedString:[[NSAttributedString alloc] initWithString:line
-                                                                   attributes:subAttrs]];
-  }
-
   int shown = 0;
-  for (const DictEntry *entry : result.entries) {
+  for (const Match &match : result.matches) {
     if (shown++ >= config::kMaxEntriesShown) break;
+    const DictEntry *entry = match.entry;
 
     NSString *headword = entry->kanji.empty()
         ? utf8(entry->reading)
@@ -90,6 +84,13 @@ void LookupPopup::show(CGPoint screenPoint, const LookupResult &result) {
     [body appendAttributedString:[[NSAttributedString alloc]
                                       initWithString:[headword stringByAppendingString:@"\n"]
                                           attributes:headAttrs]];
+
+    if (!match.reason.empty()) {
+      NSString *line = [NSString
+          stringWithFormat:@"%@  (%@)\n", utf8(result.surface), utf8(match.reason)];
+      [body appendAttributedString:[[NSAttributedString alloc] initWithString:line
+                                                                   attributes:subAttrs]];
+    }
 
     NSString *meanings = joinMeanings(entry->meanings);
     [body appendAttributedString:[[NSAttributedString alloc]
@@ -99,14 +100,21 @@ void LookupPopup::show(CGPoint screenPoint, const LookupResult &result) {
 
   gLabel.attributedStringValue = body;
 
+  NSRect needed =
+      [body boundingRectWithSize:NSMakeSize(config::kPopupWidth - 28, CGFLOAT_MAX)
+                         options:NSStringDrawingUsesLineFragmentOrigin];
+  double height = MIN(config::kPopupMaxHeight, ceil(needed.size.height) + 20);
+
   NSScreen *screen = [NSScreen mainScreen];
+  for (NSScreen *s in [NSScreen screens])
+    if (NSPointInRect(NSMakePoint(screenPoint.x, screenPoint.y), s.frame)) screen = s;
   NSRect screenFrame = screen ? screen.frame : NSMakeRect(0, 0, 1920, 1080);
   double x = screenPoint.x + 16;
-  double y = screenPoint.y - config::kPopupHeight - 16;
+  double y = screenPoint.y - height - 16;
   if (x + config::kPopupWidth > NSMaxX(screenFrame)) x = screenPoint.x - config::kPopupWidth - 16;
   if (y < NSMinY(screenFrame)) y = screenPoint.y + 16;
 
-  [gPanel setFrame:NSMakeRect(x, y, config::kPopupWidth, config::kPopupHeight) display:YES];
+  [gPanel setFrame:NSMakeRect(x, y, config::kPopupWidth, height) display:YES];
   [gPanel orderFront:nil];
 }
 

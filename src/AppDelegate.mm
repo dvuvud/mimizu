@@ -7,13 +7,16 @@
 #include "Deinflector.h"
 #include "Dictionary.h"
 #include "History.h"
+#include "HotKeys.h"
 #include "Lookup.h"
+#include "LookupPopup.h"
 #include "OCREngine.h"
 #include "ResourcePaths.h"
 #include "ResultOverlay.h"
 #include "ScreenCapture.h"
 #include "SelectionOverlay.h"
 #include "Settings.h"
+#include "TextLookup.h"
 
 @implementation AppDelegate {
   NSStatusItem *_statusItem;
@@ -22,8 +25,6 @@
   std::unique_ptr<Lookup> _lookup;
   OCREngine _ocrEngine;
   Settings _settings;
-  id _globalMonitor;
-  id _localMonitor;
   BOOL _isCapturing;
 }
 
@@ -40,6 +41,7 @@
     NSLog(@"[Mimizu] Dictionary ready: %zu entries", _dictionary.entryCount());
   }
   _lookup = std::make_unique<Lookup>(_dictionary, _deinflector);
+  TextLookup::start(*_lookup);
 
   _settings = Settings::load();
 
@@ -58,7 +60,7 @@
   _statusItem.button.image = icon;
 
   NSMenu *menu = [[NSMenu alloc] init];
-  [menu addItemWithTitle:@"Capture Region" action:@selector(triggerCapture) keyEquivalent:@""]
+  [menu addItemWithTitle:@"Snip Region (OCR)" action:@selector(triggerCapture) keyEquivalent:@""]
       .target = self;
   [menu addItem:[NSMenuItem separatorItem]];
   [menu addItemWithTitle:@"Open Settings File"
@@ -85,37 +87,16 @@
 }
 
 - (void)setupHotkey {
-  if (_globalMonitor) {
-    [NSEvent removeMonitor:_globalMonitor];
-    _globalMonitor = nil;
-  }
-  if (_localMonitor) {
-    [NSEvent removeMonitor:_localMonitor];
-    _localMonitor = nil;
-  }
-
-  NSEventMask mask = NSEventMaskKeyDown;
-  unsigned short keyCode = _settings.hotkey.keyCode;
-  NSEventModifierFlags modifierMask = (NSEventModifierFlags)_settings.hotkey.modifierMask;
-  auto matches = ^BOOL(NSEvent *event) {
-    NSEventModifierFlags flags = event.modifierFlags & NSEventModifierFlagDeviceIndependentFlagsMask;
-    return event.keyCode == keyCode && flags == modifierMask;
-  };
-
   __weak AppDelegate *weakSelf = self;
-  _globalMonitor = [NSEvent addGlobalMonitorForEventsMatchingMask:mask
-                                                            handler:^(NSEvent *event) {
-                                                              if (matches(event)) [weakSelf triggerCapture];
-                                                            }];
-  _localMonitor = [NSEvent
-      addLocalMonitorForEventsMatchingMask:mask
-                                    handler:^NSEvent *(NSEvent *event) {
-                                      if (matches(event)) {
-                                        [weakSelf triggerCapture];
-                                        return nil;
-                                      }
-                                      return event;
-                                    }];
+  HotKeys::set(0, _settings.hotkey, [weakSelf]() { [weakSelf lookupOrCapture]; });
+  HotKeys::set(1, _settings.snipHotkey, [weakSelf]() { [weakSelf triggerCapture]; });
+  TextLookup::setHoverModifier(_settings.hoverModifier);
+}
+
+// Text first: only OCR when there's no Japanese selection to read.
+- (void)lookupOrCapture {
+  if (_isCapturing || TextLookup::lookupSelection()) return;
+  [self triggerCapture];
 }
 
 - (void)triggerCapture {
@@ -124,6 +105,7 @@
     return;
   }
   _isCapturing = YES;
+  LookupPopup::hide();
 
   Lookup *lookup = _lookup.get();
   OCREngine *ocr = &_ocrEngine;
@@ -133,6 +115,7 @@
     __strong AppDelegate *strongSelf = weakSelf;
 
     if (!ok) {
+      [NSApp hide:nil];
       strongSelf->_isCapturing = NO;
       return;
     }

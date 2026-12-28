@@ -86,6 +86,11 @@ bool Dictionary::load(const std::string &jmdictPath) {
     DictEntry entry;
     entry.kanji = kebs.empty() ? "" : kebs.front();
     entry.reading = rebs.front();
+    // JMdict frequency markers, used to rank common words first.
+    for (const char *tag : {"ke_pri", "re_pri"})
+      for (const std::string &p : extractAll(block, tag))
+        if (p == "news1" || p == "ichi1" || p == "spec1" || p == "spec2" || p == "gai1")
+          entry.common = true;
 
     for (const std::string &senseBlock : extractAll(block, "sense")) {
       for (std::string pos_ : extractAll(senseBlock, "pos"))

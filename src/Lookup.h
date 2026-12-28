@@ -6,11 +6,16 @@
 
 #include "Dictionary.h"
 
+struct Match {
+  const DictEntry *entry;
+  std::string reason; // inflection chain, empty for an exact match
+  size_t steps;
+};
+
 struct LookupResult {
   std::string surface;
   size_t charLength = 0;
-  std::string reason;
-  std::vector<const DictEntry *> entries;
+  std::vector<Match> matches;
 };
 
 class Deinflector;

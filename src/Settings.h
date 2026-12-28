@@ -16,4 +16,6 @@ public:
 
   Hotkey hotkey;
   std::string hotkeyDescription;
+  Hotkey snipHotkey;
+  uint64_t hoverModifier = 0; // 0 = hover lookup off
 };

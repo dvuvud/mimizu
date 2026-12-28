@@ -1,4 +1,4 @@
-.PHONY: all app run clean
+.PHONY: all app run clean test
 
 CXX := clang++
 BUILD_DIR := build
@@ -10,8 +10,8 @@ APP_BIN := $(APP_CONTENTS)/MacOS/mimizu
 APP_ICON := $(APP_CONTENTS)/Resources/AppIcon.icns
 BUNDLE_ID := com.mimizu.app
 
-CXXFLAGS := -std=c++17 -O2 -Wall -Wno-unused-parameter -fobjc-arc -I. -Isrc
-FRAMEWORKS := -framework Cocoa -framework Vision -framework CoreGraphics -framework Carbon -framework ScreenCaptureKit
+CXXFLAGS := -std=c++17 -O2 -Wall -Wno-unused-parameter -fobjc-arc -I. -Isrc -MMD -MP
+FRAMEWORKS := -framework Cocoa -framework Vision -framework CoreGraphics -framework Carbon -framework ScreenCaptureKit -framework ApplicationServices
 
 MM_SRCS := $(wildcard src/*.mm)
 CPP_SRCS := $(wildcard src/*.cpp)
@@ -59,3 +59,10 @@ run: app
 
 clean:
 	rm -rf $(BUILD_DIR)
+
+# Portable lookup tests (no macOS frameworks needed).
+test: | $(BUILD_DIR)
+	$(CXX) -std=c++17 -Wall -I. -Isrc tests/lookup_test.cpp src/Dictionary.cpp src/Deinflector.cpp src/Lookup.cpp -o $(BUILD_DIR)/lookup_test
+	./$(BUILD_DIR)/lookup_test
+
+-include $(OBJS:.o=.d)

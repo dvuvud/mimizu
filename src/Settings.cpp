@@ -75,6 +75,8 @@ Settings Settings::load() {
   std::ifstream file(settings.filePath());
   std::string line;
   std::string hotkeyValue = config::kDefaultHotkey;
+  std::string snipValue = config::kDefaultSnipHotkey;
+  std::string hoverValue = config::kDefaultHoverModifier;
 
   while (std::getline(file, line)) {
     size_t hash = line.find('#');
@@ -84,10 +86,14 @@ Settings Settings::load() {
     std::string key = lower(trim(line.substr(0, eq)));
     std::string value = trim(line.substr(eq + 1));
     if (key == "hotkey" && !value.empty()) hotkeyValue = value;
+    if (key == "snip_hotkey" && !value.empty()) snipValue = value;
+    if (key == "hover_modifier" && !value.empty()) hoverValue = value;
   }
 
   settings.hotkey = parseHotkey(hotkeyValue);
   settings.hotkeyDescription = hotkeyValue;
+  settings.snipHotkey = parseHotkey(snipValue);
+  settings.hoverModifier = modifierForName(hoverValue); // "none" gives 0
   return settings;
 }
 
@@ -111,5 +117,11 @@ void Settings::ensureFileExists() const {
   out << "# \"section\" is the unlabeled key next to left shift on most European\n";
   out << "# keyboards (types § or ½) and is rarely bound by anything else,\n";
   out << "# which is why it's the default.\n";
+  out << "#\n";
+  out << "# hotkey: look up the selected text, or snip if nothing is selected\n";
+  out << "# snip_hotkey: always snip and OCR\n";
+  out << "# hover_modifier: hold and hover to look up (shift, ctrl, opt, cmd, none)\n";
   out << "hotkey = section\n";
+  out << "snip_hotkey = ctrl+section\n";
+  out << "hover_modifier = shift\n";
 }

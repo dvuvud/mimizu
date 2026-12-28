@@ -9,6 +9,7 @@ struct DictEntry {
   std::string reading;
   std::vector<std::string> pos;
   std::vector<std::string> meanings;
+  bool common = false;
 };
 
 class Dictionary {

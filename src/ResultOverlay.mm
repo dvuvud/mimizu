@@ -187,8 +187,12 @@ void closeResultOverlay() {
     gResignObserver = nil;
   }
   LookupPopup::hide();
+  // Dismissed by the user (not by switching windows): give focus back to the
+  // previous app so text lookup works there again.
+  BOOL wasKey = gResultWindow.isKeyWindow;
   [gResultWindow orderOut:nil];
   gResultWindow = nil;
+  if (wasKey) [NSApp hide:nil];
 }
 } // namespace
 
