@@ -64,15 +64,18 @@ int main() {
   // Vertical page, read right to left: 食べ / た。
   std::vector<layout::Line> page{line("私は食べ", 4, 100, 100, true), line("た。", 2, 85, 100, true)};
   layout::Hit hit;
-  check(layout::hitTest(page, 105, 125, 500, 500, hit) && hit.text == "食べた。", "vertical wrap");
-  check(!hit.moreTop && !hit.moreBottom, "nothing cut off");
-  // The next column starts at the edge of the picture, so its start may be missing.
-  page[0] = line("私は食べ", 4, 100, 200, true);
-  page[1] = line("かった。", 30, 85, 0, true);
-  check(layout::hitTest(page, 105, 225, 500, 500, hit) && hit.moreTop, "cut-off next column");
-  check(!layout::hitTest(page, 300, 25, 500, 500, hit), "blank space");
+  check(layout::hitTest(page, 105, 125, hit) && hit.text == "食べた。", "vertical wrap");
+  check(!layout::hitTest(page, 300, 25, hit), "blank space");
   std::vector<layout::Line> flat{line("これは本", 4, 0, 0, false)};
-  check(layout::hitTest(flat, 35, 5, 500, 500, hit) && hit.text == "本", "horizontal");
+  check(layout::hitTest(flat, 35, 5, hit) && hit.text == "本", "horizontal");
+
+  double left, top;
+  layout::anchor(200, 600, left, top);
+  check(left == 140 && top == 40, "tall box: room below and to the left");
+  layout::anchor(600, 100, left, top);
+  check(left == 40 && top == 35, "wide box: room to the right and below");
+  layout::anchor(185, 40, left, top);
+  check(top == 20, "thin box: centred on the line");
 
   std::printf("%s\n", failures ? "tests failed" : "all tests passed");
   return failures ? 1 : 0;

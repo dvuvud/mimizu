@@ -1,5 +1,6 @@
 #import "AppDelegate.h"
 
+#include <algorithm>
 #include <memory>
 #include <utility>
 
@@ -89,6 +90,8 @@
                    action:@selector(openSettingsFile)
             keyEquivalent:@""]
       .target = self;
+  [menu addItemWithTitle:@"Set Hover Box" action:@selector(chooseHoverBox) keyEquivalent:@""]
+      .target = self;
   [menu addItemWithTitle:@"Open Dictionaries Folder"
                    action:@selector(openDictionaries)
             keyEquivalent:@""]
@@ -120,12 +123,38 @@
   HotKeys::set(0, _settings.hotkey, [weakSelf]() { [weakSelf lookupOrCapture]; });
   HotKeys::set(1, _settings.snipHotkey, [weakSelf]() { [weakSelf triggerCapture]; });
   TextLookup::setHoverModifier(_settings.hoverModifier);
+  HotKeys::set(2, _settings.regionHotkey, [weakSelf]() { [weakSelf chooseHoverBox]; });
+  TextLookup::setHoverBox(_settings.hoverWidth, _settings.hoverHeight,
+                          _settings.hoverCacheSeconds);
 }
 
 // Text first: only OCR when there's no Japanese selection to read.
 - (void)lookupOrCapture {
   if (_isCapturing || TextLookup::lookupSelection()) return;
   [self triggerCapture];
+}
+
+// Draw a box like a snip; only its size is kept, hover places it at the pointer.
+- (void)chooseHoverBox {
+  if (_isCapturing) return;
+  _isCapturing = YES;
+  LookupPopup::hide();
+  __weak AppDelegate *weakSelf = self;
+  SelectionOverlay::begin([weakSelf](bool ok, CGRect rect) {
+    __strong AppDelegate *strongSelf = weakSelf;
+    [NSApp hide:nil]; // hand focus back, or hover stays off
+    strongSelf->_isCapturing = NO;
+    if (!ok) return;
+    if (rect.size.width < 10 || rect.size.height < 10) {
+      NSBeep(); // too small to be meant as a box
+      return;
+    }
+    Settings &s = strongSelf->_settings;
+    // A thin drag along one line of text still counts.
+    s.saveHoverRegion(std::max(rect.size.width, 40.0), std::max(rect.size.height, 40.0));
+    NSLog(@"[Mimizu] Hover box set to %.0fx%.0f", s.hoverWidth, s.hoverHeight);
+    TextLookup::setHoverBox(s.hoverWidth, s.hoverHeight, s.hoverCacheSeconds);
+  });
 }
 
 - (void)triggerCapture {

@@ -13,7 +13,9 @@ inline constexpr const char *kSettingsPath = "data/settings.txt";
 inline constexpr const char *kDefaultHotkey = "section";
 inline constexpr const char *kDefaultSnipHotkey = "ctrl+section";
 inline constexpr const char *kDefaultHoverModifier = "shift";
-
+inline constexpr const char *kDefaultRegionHotkey = "ctrl+shift+section";
+inline constexpr double kDefaultHoverRegion = 700.0; // points, until one is drawn
+inline constexpr double kDefaultHoverCacheSeconds = 5.0;
 inline constexpr bool kDebugMode = false;
 
 inline constexpr const char *kOCRLanguage = "ja";

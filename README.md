@@ -25,6 +25,19 @@ Selection lookup copies with `⌘C` if the app doesn't expose its selection, the
 restores the clipboard. Some editors copy the whole line when nothing is
 selected, so use `ctrl+§` to snip there.
 
+## Hover box
+
+Where hover has to OCR, it reads a box around the pointer. Press
+`ctrl+shift+§` (or "Set Hover Box" in the menu) and drag to set its size. A tall
+box is placed for vertical text, mostly below and left of the pointer; a wide
+one for horizontal text, mostly to the right. Smaller is faster. Hover only
+sees what is inside the box; for longer or wrapped text, select it or snip.
+Sides shorter than 40 points are raised to 40.
+
+The size is saved as `hover_region` in `data/settings.txt`.
+`hover_cache_seconds` (default 5) is how long a reading is reused while `shift`
+stays held.
+
 ## Dictionaries
 
 Put Yomitan `.zip` dictionaries (don't unzip them) in `data/dictionaries/`, then

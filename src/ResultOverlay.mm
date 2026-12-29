@@ -77,7 +77,7 @@ void closeResultOverlay();
   layout::Hit hit;
   std::optional<LookupResult> result;
   // No edge clipping check: the user chose what to snip.
-  if (layout::hitTest(*page, p.x, p.y, 1e9, 1e9, hit)) result = lookup->lookupAt(hit.text, 0);
+  if (layout::hitTest(*page, p.x, p.y, hit)) result = lookup->lookupAt(hit.text, 0);
   if (!result) {
     hasHighlight = NO;
     [self setNeedsDisplay:YES];

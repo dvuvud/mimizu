@@ -2,7 +2,6 @@
 
 #include <algorithm>
 
-#include "Config.h"
 #include "Utf8.h"
 
 namespace layout {
@@ -66,8 +65,7 @@ int nextLine(const std::vector<Line> &lines, size_t current) {
 
 } // namespace
 
-bool hitTest(const std::vector<Line> &lines, double px, double py, double width, double height,
-             Hit &hit) {
+bool hitTest(const std::vector<Line> &lines, double px, double py, Hit &hit) {
   int found = -1;
   double smallest = 1e18;
   for (size_t i = 0; i < lines.size(); ++i) {
@@ -93,27 +91,26 @@ bool hitTest(const std::vector<Line> &lines, double px, double py, double width,
   const std::string &last = chars.back();
   const bool sentenceEnd =
       last == "。" || last == "」" || last == "』" || last == "！" || last == "？";
-  if (chars.size() - index >= (size_t)config::kMaxLookupChars) return true;
-
-  const Box b = bounds(line);
-  const double thickness = v ? b.w : b.h;
-  const double margin = thickness * 1.5; // a cut-off character may be dropped
-  if (v ? b.y + b.h > height - margin : b.x + b.w > width - margin) {
-    (v ? hit.moreBottom : hit.moreRight) = true; // this line itself is cut off
-    return true;
-  }
   if (sentenceEnd) return true;
 
   const int next = nextLine(lines, found);
-  if (next < 0) { // the next line may be outside the picture altogether
-    if (v) hit.moreLeft = b.x < thickness * 3;
-    else hit.moreBottom = b.y + b.h > height - thickness * 3;
-    return true;
-  }
-  hit.text += lines[next].text;
-  const Box n = bounds(lines[next]);
-  if ((v ? n.y : n.x) < margin) (v ? hit.moreTop : hit.moreLeft) = true; // its start is cut off
+  if (next >= 0) hit.text += lines[next].text;
   return true;
+}
+
+void anchor(double width, double height, double &fromLeft, double &fromTop) {
+  // Keep about a character's room behind the pointer.
+  if (height > width * 1.25) {
+    fromLeft = width - std::max(width * 0.3, std::min(30.0, width / 2));
+    fromTop = std::min(40.0, height / 4);
+  } else if (width > height * 1.25) {
+    fromLeft = std::min(40.0, width / 4);
+    // Keep a thin box centred enough not to clip the line under the pointer.
+    fromTop = std::max(height * 0.35, std::min(20.0, height / 2));
+  } else {
+    fromLeft = width / 2;
+    fromTop = height / 2;
+  }
 }
 
 } // namespace layout

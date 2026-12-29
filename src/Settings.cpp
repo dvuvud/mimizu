@@ -1,6 +1,10 @@
 #include "Settings.h"
 
 #include <cctype>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 #include <unordered_map>
@@ -77,6 +81,9 @@ Settings Settings::load() {
   std::string hotkeyValue = config::kDefaultHotkey;
   std::string snipValue = config::kDefaultSnipHotkey;
   std::string hoverValue = config::kDefaultHoverModifier;
+  std::string regionKeyValue = config::kDefaultRegionHotkey;
+  settings.hoverWidth = settings.hoverHeight = config::kDefaultHoverRegion;
+  settings.hoverCacheSeconds = config::kDefaultHoverCacheSeconds;
 
   while (std::getline(file, line)) {
     size_t hash = line.find('#');
@@ -88,13 +95,45 @@ Settings Settings::load() {
     if (key == "hotkey" && !value.empty()) hotkeyValue = value;
     if (key == "snip_hotkey" && !value.empty()) snipValue = value;
     if (key == "hover_modifier" && !value.empty()) hoverValue = value;
+    if (key == "region_hotkey" && !value.empty()) regionKeyValue = value;
+    if (key == "hover_region") {
+      double w = 0, h = 0;
+      if (std::sscanf(value.c_str(), "%lfx%lf", &w, &h) == 2 && w >= 40 && h >= 40) {
+        settings.hoverWidth = w;
+        settings.hoverHeight = h;
+      }
+    }
+    if (key == "hover_cache_seconds" && !value.empty())
+      settings.hoverCacheSeconds = std::max(0.0, std::atof(value.c_str()));
   }
 
   settings.hotkey = parseHotkey(hotkeyValue);
   settings.hotkeyDescription = hotkeyValue;
   settings.snipHotkey = parseHotkey(snipValue);
   settings.hoverModifier = modifierForName(hoverValue); // "none" gives 0
+  settings.regionHotkey = parseHotkey(regionKeyValue);
   return settings;
+}
+
+void Settings::saveHoverRegion(double width, double height) {
+  hoverWidth = std::round(width);
+  hoverHeight = std::round(height);
+  const std::string wanted = "hover_region = " + std::to_string((int)hoverWidth) + "x" +
+                             std::to_string((int)hoverHeight);
+  std::string out, line;
+  bool replaced = false;
+  std::ifstream in(filePath());
+  while (std::getline(in, line)) {
+    size_t eq = line.find('=');
+    if (eq != std::string::npos && lower(trim(line.substr(0, eq))) == "hover_region") {
+      line = wanted;
+      replaced = true;
+    }
+    out += line + "\n";
+  }
+  in.close();
+  if (!replaced) out += wanted + "\n";
+  std::ofstream(filePath()) << out;
 }
 
 std::string Settings::filePath() const {
@@ -124,4 +163,10 @@ void Settings::ensureFileExists() const {
   out << "hotkey = section\n";
   out << "snip_hotkey = ctrl+section\n";
   out << "hover_modifier = shift\n";
+  out << "# region_hotkey: draw the size of the box that hover reads\n";
+  out << "# hover_region: that box, width x height in points\n";
+  out << "# hover_cache_seconds: how long one reading is reused while held\n";
+  out << "region_hotkey = ctrl+shift+section\n";
+  out << "hover_region = 700x700\n";
+  out << "hover_cache_seconds = 5\n";
 }

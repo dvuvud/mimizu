@@ -7,7 +7,7 @@
 
 namespace {
 
-constexpr int kSlots = 2;
+constexpr int kSlots = 3;
 EventHotKeyRef gRefs[kSlots];
 std::function<void()> gActions[kSlots];
 EventHandlerRef gHandler = nullptr;

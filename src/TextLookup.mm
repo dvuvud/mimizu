@@ -28,8 +28,9 @@ struct Page {
 };
 Page gPage;
 bool gReading = false;
-constexpr CGFloat kHoverRegion = 500; // points around the pointer
-constexpr NSTimeInterval kPageLifetime = 30.0;
+CGFloat gBoxWidth = config::kDefaultHoverRegion;
+CGFloat gBoxHeight = config::kDefaultHoverRegion;
+NSTimeInterval gPageLifetime = config::kDefaultHoverCacheSeconds;
 
 id copyAttribute(id element, CFStringRef name) {
   CFTypeRef value = nullptr;
@@ -171,45 +172,26 @@ CGRect screenAt(NSPoint point) {
   return CGRectZero;
 }
 
-// The captured region stretched to the screen edge wherever the word may go on.
-// CGRectNull if there's nothing more to capture.
-CGRect widerRegion(const layout::Hit &hit, CGRect region, CGRect screen) {
-  double left = CGRectGetMinX(region), right = CGRectGetMaxX(region);
-  double bottom = CGRectGetMinY(region), top = CGRectGetMaxY(region); // Cocoa: y goes up
-  bool grew = false;
-  auto stretch = [&](bool wanted, double &edge, double limit) {
-    if (!wanted || fabs(edge - limit) < 2) return;
-    edge = limit;
-    grew = true;
-  };
-  stretch(hit.moreLeft, left, CGRectGetMinX(screen));
-  stretch(hit.moreRight, right, CGRectGetMaxX(screen));
-  stretch(hit.moreBottom, bottom, CGRectGetMinY(screen));
-  stretch(hit.moreTop, top, CGRectGetMaxY(screen));
-  return grew ? CGRectMake(left, bottom, right - left, top - bottom) : CGRectNull;
-}
-
-// False if the last reading doesn't cover the pointer, or cuts off the text
-// there; in that case *wider is the region to read instead.
-bool showFromPage(NSPoint mouse, CGRect *wider) {
-  if (NSProcessInfo.processInfo.systemUptime - gPage.at > kPageLifetime) return false;
+// False if the last reading has no text under the pointer.
+bool showFromPage(NSPoint mouse) {
+  if (NSProcessInfo.processInfo.systemUptime - gPage.at > gPageLifetime) return false;
   if (!CGRectContainsPoint(gPage.region, NSPointToCGPoint(mouse))) return false;
   double x = (mouse.x - gPage.region.origin.x) * gPage.width / gPage.region.size.width;
   double y = (CGRectGetMaxY(gPage.region) - mouse.y) * gPage.height / gPage.region.size.height;
   layout::Hit hit;
-  if (!layout::hitTest(gPage.lines, x, y, gPage.width, gPage.height, hit)) return false;
-  *wider = widerRegion(hit, gPage.region, screenAt(mouse));
-  if (!CGRectIsNull(*wider)) return false;
+  if (!layout::hitTest(gPage.lines, x, y, hit)) return false;
   if (!showLookup(@(hit.text.c_str()), mouse)) LookupPopup::hide();
   return true;
 }
 
-// Reads the pixels around the pointer, off the main thread.
-void readScreen(NSPoint mouse, CGRect wanted) {
+// Reads the box around the pointer, off the main thread.
+void readScreen(NSPoint mouse) {
   if (gReading) return;
-  if (CGRectIsNull(wanted))
-    wanted = CGRectMake(mouse.x - kHoverRegion / 2, mouse.y - kHoverRegion / 2, kHoverRegion,
-                        kHoverRegion);
+  double fromLeft, fromTop;
+  layout::anchor(gBoxWidth, gBoxHeight, fromLeft, fromTop);
+  // Cocoa's y goes up, so the box's bottom is this far below the pointer.
+  CGRect wanted = CGRectMake(mouse.x - fromLeft, mouse.y - (gBoxHeight - fromTop), gBoxWidth,
+                             gBoxHeight);
   CGRect region = CGRectIntegral(CGRectIntersection(wanted, screenAt(mouse)));
   if (CGRectIsEmpty(region)) return;
 
@@ -230,12 +212,10 @@ void readScreen(NSPoint mouse, CGRect wanted) {
       if (!modifierHeld() || NSApp.isActive) return;
       NSPoint now = NSEvent.mouseLocation; // it may have moved meanwhile
       if (LookupPopup::contains(NSPointToCGPoint(now))) return;
-      CGRect wider = CGRectNull;
-      if (!showFromPage(now, &wider)) {
+      if (!showFromPage(now)) {
         LookupPopup::hide();
-        // Text cut off, or the pointer left what we captured: read again.
-        if (!CGRectIsNull(wider) || !CGRectContainsPoint(gPage.region, NSPointToCGPoint(now)))
-          readScreen(now, wider);
+        // The pointer left what we captured: read again.
+        if (!CGRectContainsPoint(gPage.region, NSPointToCGPoint(now))) readScreen(now);
       }
     });
   });
@@ -252,8 +232,7 @@ void hoverLookup() {
     if (!showLookup(text, mouse)) LookupPopup::hide();
     return;
   }
-  CGRect wider = CGRectNull;
-  if (!showFromPage(mouse, &wider)) readScreen(mouse, wider);
+  if (!showFromPage(mouse)) readScreen(mouse);
 }
 
 void onMouseOrFlags() {
@@ -326,6 +305,13 @@ void TextLookup::start(const Lookup &lookup) {
                                            gPage.at = 0;
                                            LookupPopup::hide();
                                          }];
+}
+
+void TextLookup::setHoverBox(double width, double height, double cacheSeconds) {
+  gBoxWidth = width;
+  gBoxHeight = height;
+  gPageLifetime = cacheSeconds;
+  gPage.at = 0;
 }
 
 void TextLookup::setHoverModifier(uint64_t modifier) {
