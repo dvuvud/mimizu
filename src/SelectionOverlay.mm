@@ -95,7 +95,8 @@ void SelectionOverlay::begin(std::function<void(bool, CGRect)> onComplete) {
   view.onComplete = ^(BOOL ok, CGRect rect) {
     [gOverlayWindow orderOut:nil];
     gOverlayWindow = nil;
-    cb(ok, rect);
+    // The view's coordinates are relative to its screen.
+    cb(ok, CGRectOffset(rect, screenFrame.origin.x, screenFrame.origin.y));
   };
 
   window.contentView = view;

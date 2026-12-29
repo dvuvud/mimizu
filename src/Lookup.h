@@ -6,14 +6,19 @@
 
 #include "Dictionary.h"
 
+// One headword, with its definitions from every dictionary that has it.
 struct Match {
-  const DictEntry *entry;
-  std::string reason; // inflection chain, empty for an exact match
-  size_t steps;
+  std::string expression;
+  std::string reading;
+  std::string surface; // the text it matched
+  std::string reason;  // inflection chain, empty for an exact match
+  size_t steps = 0;
+  TermInfo info;
+  std::vector<DictEntry> definitions;
 };
 
 struct LookupResult {
-  std::string surface;
+  std::string surface; // longest match
   size_t charLength = 0;
   std::vector<Match> matches;
 };

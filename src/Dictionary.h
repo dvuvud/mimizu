@@ -1,27 +1,45 @@
 #pragma once
 
 #include <string>
-#include <unordered_map>
 #include <vector>
 
+struct sqlite3;
+struct sqlite3_stmt;
+
 struct DictEntry {
-  std::string kanji;
+  long long id = 0;
+  std::string expression;
   std::string reading;
-  std::vector<std::string> pos;
-  std::vector<std::string> meanings;
-  bool common = false;
+  std::string tags;
+  std::string rules; // Yomitan conditions, e.g. "v1" or "v5"
+  std::string glossary;
+  std::string dictionary;
+  int dictionaryOrder = 0;
+  int score = 0;
+};
+
+struct TermInfo {
+  std::string frequency; // "Name: 123", comma separated
+  std::string pitch;     // "[0][2]"
+  long rank = 0x7fffffff; // lower is more common
 };
 
 class Dictionary {
 public:
-  bool load(const std::string &jmdictPath);
-  size_t entryCount() const { return entries_.size(); }
+  Dictionary() = default;
+  Dictionary(const Dictionary &) = delete;
+  ~Dictionary() { close(); }
 
-  std::vector<const DictEntry *> lookupExact(const std::string &key) const;
+  bool open(const std::string &dbPath);
+  void close();
+  std::string fingerprint() const;
+
+  // Matches either the written form or the reading.
+  std::vector<DictEntry> lookupExact(const std::string &key) const;
+  TermInfo info(const std::string &expression, const std::string &reading) const;
 
 private:
-  std::vector<DictEntry> entries_;
-  std::unordered_multimap<std::string, size_t> index_;
-
-  void indexEntry(size_t idx);
+  sqlite3 *db_ = nullptr;
+  sqlite3_stmt *terms_ = nullptr;
+  sqlite3_stmt *meta_ = nullptr;
 };

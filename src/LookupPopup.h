@@ -8,4 +8,5 @@ class LookupPopup {
 public:
   static void show(CGPoint screenPoint, const LookupResult &result);
   static void hide();
+  static bool contains(CGPoint screenPoint);
 };

@@ -7,6 +7,7 @@
 #include "Deinflector.h"
 #include "Dictionary.h"
 #include "History.h"
+#include "Importer.h"
 #include "HotKeys.h"
 #include "Lookup.h"
 #include "LookupPopup.h"
@@ -26,20 +27,12 @@
   OCREngine _ocrEngine;
   Settings _settings;
   BOOL _isCapturing;
+  BOOL _isImporting;
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
   [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
 
-  std::string dictionaryPath = paths::resolve(config::kDictionaryPath);
-  NSLog(@"[Mimizu] Loading dictionary from %s ...", dictionaryPath.c_str());
-  if (!_dictionary.load(dictionaryPath)) {
-    NSLog(@"[Mimizu] WARNING: dictionary failed to load (%s). Lookups will return nothing. "
-          @"See README for how to fetch JMdict_e.xml.",
-          dictionaryPath.c_str());
-  } else {
-    NSLog(@"[Mimizu] Dictionary ready: %zu entries", _dictionary.entryCount());
-  }
   _lookup = std::make_unique<Lookup>(_dictionary, _deinflector);
   TextLookup::start(*_lookup);
 
@@ -47,9 +40,37 @@
 
   [self setupStatusItem];
   [self setupHotkey];
+  [self loadDictionaries];
 
   NSLog(@"[Mimizu] Ready. Hotkey: %s (edit %s and choose Reload Settings to change)",
         _settings.hotkeyDescription.c_str(), _settings.filePath().c_str());
+}
+
+// Opens the database, rebuilding it in the background if the files changed.
+- (void)loadDictionaries {
+  if (_isImporting) return;
+  std::string dir = paths::resolve(config::kDictionaryDir);
+  std::string xml = paths::resolve(config::kDictionaryPath);
+  std::string db = paths::resolve(config::kDatabasePath);
+  _dictionary.open(db); // an older database stays usable meanwhile
+  if (_dictionary.fingerprint() == importer::fingerprint(dir, xml)) return;
+
+  _isImporting = YES;
+  _statusItem.button.title = @" Importing…";
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    bool ok = importer::build(dir, xml, db);
+    dispatch_async(dispatch_get_main_queue(), ^{
+      self->_isImporting = NO;
+      self->_statusItem.button.title = @"";
+      if (ok) self->_dictionary.open(db);
+      else NSLog(@"[Mimizu] No dictionary could be imported from %s. See README.", dir.c_str());
+    });
+  });
+}
+
+- (void)openDictionaries {
+  NSString *path = @(paths::resolve(config::kDictionaryDir).c_str());
+  [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:path]];
 }
 
 - (void)setupStatusItem {
@@ -58,6 +79,7 @@
                              accessibilityDescription:@"Mimizu"];
   [icon setTemplate:YES];
   _statusItem.button.image = icon;
+  _statusItem.button.imagePosition = NSImageLeft;
 
   NSMenu *menu = [[NSMenu alloc] init];
   [menu addItemWithTitle:@"Snip Region (OCR)" action:@selector(triggerCapture) keyEquivalent:@""]
@@ -67,7 +89,13 @@
                    action:@selector(openSettingsFile)
             keyEquivalent:@""]
       .target = self;
-  [menu addItemWithTitle:@"Reload Settings" action:@selector(reloadSettings) keyEquivalent:@""]
+  [menu addItemWithTitle:@"Open Dictionaries Folder"
+                   action:@selector(openDictionaries)
+            keyEquivalent:@""]
+      .target = self;
+  [menu addItemWithTitle:@"Reload Settings and Dictionaries"
+                   action:@selector(reloadSettings)
+            keyEquivalent:@""]
       .target = self;
   [menu addItem:[NSMenuItem separatorItem]];
   [menu addItemWithTitle:@"Quit Mimizu" action:@selector(terminate:) keyEquivalent:@"q"].target =
@@ -83,6 +111,7 @@
 - (void)reloadSettings {
   _settings = Settings::load();
   [self setupHotkey];
+  [self loadDictionaries];
   NSLog(@"[Mimizu] Settings reloaded. Hotkey: %s", _settings.hotkeyDescription.c_str());
 }
 

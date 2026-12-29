@@ -2,12 +2,14 @@
 
 #import <AppKit/AppKit.h>
 
+#include <sstream>
+
 #include "Config.h"
 
 namespace {
 
 NSPanel *gPanel = nil;
-NSTextField *gLabel = nil;
+NSTextView *gText = nil;
 
 void ensurePanel() {
   if (gPanel) return;
@@ -22,7 +24,8 @@ void ensurePanel() {
   gPanel.backgroundColor = [NSColor clearColor];
   gPanel.hasShadow = YES;
   gPanel.alphaValue = config::kPopupAlpha;
-  gPanel.ignoresMouseEvents = YES;
+  gPanel.canHide = NO; // still shows after the app has been hidden
+  gPanel.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
   gPanel.collectionBehavior =
       NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary;
 
@@ -32,92 +35,105 @@ void ensurePanel() {
   content.layer.cornerRadius = 10.0;
   gPanel.contentView = content;
 
-  gLabel = [[NSTextField alloc]
-      initWithFrame:NSInsetRect(content.bounds, 12, 10)];
-  gLabel.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-  gLabel.editable = NO;
-  gLabel.selectable = NO;
-  gLabel.bezeled = NO;
-  gLabel.drawsBackground = NO;
-  gLabel.lineBreakMode = NSLineBreakByWordWrapping;
-  gLabel.maximumNumberOfLines = 0;
-  [content addSubview:gLabel];
-}
+  NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSInsetRect(content.bounds, 4, 6)];
+  scroll.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+  scroll.drawsBackground = NO;
+  scroll.hasVerticalScroller = YES;
+  scroll.autohidesScrollers = YES;
+  scroll.scrollerStyle = NSScrollerStyleOverlay;
 
-NSString *joinMeanings(const std::vector<std::string> &meanings) {
-  NSMutableArray *parts = [NSMutableArray array];
-  for (const auto &m : meanings) [parts addObject:[NSString stringWithUTF8String:m.c_str()]];
-  return [parts componentsJoinedByString:@"; "];
+  gText = [[NSTextView alloc] initWithFrame:scroll.bounds];
+  gText.editable = NO;
+  gText.selectable = NO;
+  gText.drawsBackground = NO;
+  gText.textContainerInset = NSMakeSize(6, 4);
+  gText.autoresizingMask = NSViewWidthSizable;
+  gText.verticallyResizable = YES;
+  gText.maxSize = NSMakeSize(CGFLOAT_MAX, CGFLOAT_MAX);
+  gText.textContainer.widthTracksTextView = YES;
+  scroll.documentView = gText;
+  [content addSubview:scroll];
 }
 
 NSString *utf8(const std::string &s) {
-  return [NSString stringWithUTF8String:s.c_str()];
+  return [NSString stringWithUTF8String:s.c_str()] ?: @"";
+}
+
+void append(NSMutableAttributedString *body, NSString *line, CGFloat size, NSColor *color,
+            CGFloat indent = 0, bool bold = false) {
+  NSMutableParagraphStyle *style = [[NSMutableParagraphStyle alloc] init];
+  style.firstLineHeadIndent = indent;
+  style.headIndent = indent;
+  NSDictionary *attributes = @{
+    NSFontAttributeName : bold ? [NSFont boldSystemFontOfSize:size] : [NSFont systemFontOfSize:size],
+    NSForegroundColorAttributeName : color,
+    NSParagraphStyleAttributeName : style
+  };
+  [body appendAttributedString:[[NSAttributedString alloc]
+                                   initWithString:[line stringByAppendingString:@"\n"]
+                                       attributes:attributes]];
+}
+
+NSAttributedString *render(const LookupResult &result) {
+  NSMutableAttributedString *body = [[NSMutableAttributedString alloc] init];
+  NSColor *white = [NSColor whiteColor];
+  NSColor *text = [NSColor colorWithWhite:0.92 alpha:1.0];
+  NSColor *dim = [NSColor colorWithWhite:0.62 alpha:1.0];
+  NSColor *example = [NSColor colorWithCalibratedRed:0.95 green:0.85 blue:0.6 alpha:1.0];
+  NSColor *accent = [NSColor colorWithCalibratedRed:0.55 green:0.75 blue:1.0 alpha:1.0];
+
+  for (const Match &m : result.matches) {
+    std::string head = m.expression;
+    if (m.reading != m.expression) head += "（" + m.reading + "）";
+    if (!m.info.pitch.empty()) head += "  " + m.info.pitch;
+    if (body.length) append(body, @"", 6, dim);
+    append(body, utf8(head), 17, white, 0, true);
+    if (!m.reason.empty())
+      append(body, utf8(m.surface + "  (" + m.reason + ")"), 11, dim);
+    if (!m.info.frequency.empty()) append(body, utf8(m.info.frequency), 11, dim);
+
+    for (const DictEntry &e : m.definitions) {
+      append(body, utf8(e.dictionary + (e.tags.empty() ? "" : "  " + e.tags)), 10, accent);
+      std::istringstream lines(e.glossary);
+      std::string line;
+      for (int n = 0; n < 40 && std::getline(lines, line); ++n) {
+        if (line.rfind("▸", 0) == 0) append(body, utf8(line), 13, example, 12);
+        else if (!line.empty() && line[0] == '\t') append(body, utf8(line.substr(1)), 11.5, dim, 24);
+        else append(body, utf8(line), 12.5, text);
+      }
+    }
+  }
+  return body;
 }
 
 } // namespace
 
 void LookupPopup::show(CGPoint screenPoint, const LookupResult &result) {
   ensurePanel();
-
-  NSMutableAttributedString *body = [[NSMutableAttributedString alloc] init];
-  NSDictionary *headAttrs = @{
-    NSFontAttributeName : [NSFont boldSystemFontOfSize:15],
-    NSForegroundColorAttributeName : [NSColor whiteColor]
-  };
-  NSDictionary *subAttrs = @{
-    NSFontAttributeName : [NSFont systemFontOfSize:11],
-    NSForegroundColorAttributeName : [NSColor colorWithWhite:0.7 alpha:1.0]
-  };
-  NSDictionary *bodyAttrs = @{
-    NSFontAttributeName : [NSFont systemFontOfSize:12.5],
-    NSForegroundColorAttributeName : [NSColor colorWithWhite:0.92 alpha:1.0]
-  };
-
-  int shown = 0;
-  for (const Match &match : result.matches) {
-    if (shown++ >= config::kMaxEntriesShown) break;
-    const DictEntry *entry = match.entry;
-
-    NSString *headword = entry->kanji.empty()
-        ? utf8(entry->reading)
-        : [NSString stringWithFormat:@"%@（%@）", utf8(entry->kanji), utf8(entry->reading)];
-    [body appendAttributedString:[[NSAttributedString alloc]
-                                      initWithString:[headword stringByAppendingString:@"\n"]
-                                          attributes:headAttrs]];
-
-    if (!match.reason.empty()) {
-      NSString *line = [NSString
-          stringWithFormat:@"%@  (%@)\n", utf8(result.surface), utf8(match.reason)];
-      [body appendAttributedString:[[NSAttributedString alloc] initWithString:line
-                                                                   attributes:subAttrs]];
-    }
-
-    NSString *meanings = joinMeanings(entry->meanings);
-    [body appendAttributedString:[[NSAttributedString alloc]
-                                      initWithString:[meanings stringByAppendingString:@"\n\n"]
-                                          attributes:bodyAttrs]];
-  }
-
-  gLabel.attributedStringValue = body;
-
-  NSRect needed =
-      [body boundingRectWithSize:NSMakeSize(config::kPopupWidth - 28, CGFLOAT_MAX)
-                         options:NSStringDrawingUsesLineFragmentOrigin];
-  double height = MIN(config::kPopupMaxHeight, ceil(needed.size.height) + 20);
+  [gText.textStorage setAttributedString:render(result)];
+  [gText.layoutManager ensureLayoutForTextContainer:gText.textContainer];
+  double needed =
+      NSHeight([gText.layoutManager usedRectForTextContainer:gText.textContainer]) + 22;
+  double height = MIN(config::kPopupMaxHeight, ceil(needed));
 
   NSScreen *screen = [NSScreen mainScreen];
   for (NSScreen *s in [NSScreen screens])
-    if (NSPointInRect(NSMakePoint(screenPoint.x, screenPoint.y), s.frame)) screen = s;
-  NSRect screenFrame = screen ? screen.frame : NSMakeRect(0, 0, 1920, 1080);
+    if (NSPointInRect(NSPointFromCGPoint(screenPoint), s.frame)) screen = s;
+  NSRect area = screen ? screen.frame : NSMakeRect(0, 0, 1920, 1080);
   double x = screenPoint.x + 16;
   double y = screenPoint.y - height - 16;
-  if (x + config::kPopupWidth > NSMaxX(screenFrame)) x = screenPoint.x - config::kPopupWidth - 16;
-  if (y < NSMinY(screenFrame)) y = screenPoint.y + 16;
+  if (x + config::kPopupWidth > NSMaxX(area)) x = screenPoint.x - config::kPopupWidth - 16;
+  if (y < NSMinY(area)) y = MIN(screenPoint.y + 16, NSMaxY(area) - height);
 
   [gPanel setFrame:NSMakeRect(x, y, config::kPopupWidth, height) display:YES];
-  [gPanel orderFront:nil];
+  [gText scrollPoint:NSZeroPoint];
+  [gPanel orderFrontRegardless];
 }
 
 void LookupPopup::hide() {
   [gPanel orderOut:nil];
+}
+
+bool LookupPopup::contains(CGPoint screenPoint) {
+  return gPanel.isVisible && NSPointInRect(NSPointFromCGPoint(screenPoint), gPanel.frame);
 }

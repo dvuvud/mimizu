@@ -19,12 +19,14 @@ inline constexpr bool kDebugMode = false;
 inline constexpr const char *kOCRLanguage = "ja";
 inline constexpr int kMaxLookupChars = 16;
 
+inline constexpr const char *kDictionaryDir = "data/dictionaries";
 inline constexpr const char *kDictionaryPath = "data/dictionaries/JMdict_e.xml";
+inline constexpr const char *kDatabasePath = "data/dictionaries.db";
 inline constexpr const char *kHistoryPath = "data/history.log";
 
-inline constexpr double kPopupWidth = 380.0;
-inline constexpr double kPopupMaxHeight = 360.0;
+inline constexpr double kPopupWidth = 420.0;
+inline constexpr double kPopupMaxHeight = 420.0;
 inline constexpr double kPopupAlpha = 0.97;
-inline constexpr int kMaxEntriesShown = 5;
+inline constexpr int kMaxEntriesShown = 8;
 
 } // namespace config

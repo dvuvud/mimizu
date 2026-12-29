@@ -3,6 +3,7 @@
 #import <AppKit/AppKit.h>
 
 #include <algorithm>
+#include <optional>
 
 #import "KeyableWindow.h"
 
@@ -15,10 +16,9 @@ void closeResultOverlay();
 
 @interface MimizuLineTextView : NSTextView {
  @public
-  std::string lineText;
-  std::vector<CGRect> localCharBoxes;
+  const std::vector<layout::Line> *page; // owned by the superview
   const Lookup *lookup;
-  CGRect highlightRect;
+  CGRect highlightRect; // in our coordinates
   BOOL hasHighlight;
 }
 @end
@@ -72,33 +72,24 @@ void closeResultOverlay();
   closeResultOverlay();
 }
 
-- (size_t)charIndexAtLocalX:(double)x {
-  if (localCharBoxes.empty()) return 0;
-  size_t best = 0;
-  for (size_t i = 0; i < localCharBoxes.size(); ++i) {
-    if (localCharBoxes[i].origin.x <= x) best = i;
-    else break;
-  }
-  return best;
-}
-
 - (void)mouseMoved:(NSEvent *)event {
-  NSPoint p = [self convertPoint:event.locationInWindow fromView:nil];
-  size_t idx = [self charIndexAtLocalX:p.x];
-  auto result = lookup->lookupAt(lineText, idx);
+  NSPoint p = [self.superview convertPoint:event.locationInWindow fromView:nil];
+  layout::Hit hit;
+  std::optional<LookupResult> result;
+  // No edge clipping check: the user chose what to snip.
+  if (layout::hitTest(*page, p.x, p.y, 1e9, 1e9, hit)) result = lookup->lookupAt(hit.text, 0);
   if (!result) {
-    if (hasHighlight) {
-      hasHighlight = NO;
-      [self setNeedsDisplay:YES];
-    }
-    LookupPopup::hide();
+    hasHighlight = NO;
+    [self setNeedsDisplay:YES];
     return;
   }
 
-  size_t endIdx = std::min(idx + result->charLength, localCharBoxes.size());
-  CGRect unionBox = localCharBoxes[idx];
-  for (size_t i = idx; i < endIdx; ++i) unionBox = CGRectUnion(unionBox, localCharBoxes[i]);
-  highlightRect = unionBox;
+  const std::vector<layout::Box> &boxes = (*page)[hit.line].chars;
+  size_t end = std::min(hit.index + result->charLength, boxes.size());
+  CGRect area = CGRectNull;
+  for (size_t i = hit.index; i < end; ++i)
+    area = CGRectUnion(area, CGRectMake(boxes[i].x, boxes[i].y, boxes[i].w, boxes[i].h));
+  highlightRect = NSRectToCGRect([self convertRect:NSRectFromCGRect(area) fromView:self.superview]);
   hasHighlight = YES;
   [self setNeedsDisplay:YES];
 
@@ -106,10 +97,10 @@ void closeResultOverlay();
   LookupPopup::show(CGPointMake(screenPoint.x, screenPoint.y), *result);
 }
 
+// The popup stays, so the pointer can move into it and scroll.
 - (void)mouseExited:(NSEvent *)event {
   hasHighlight = NO;
   [self setNeedsDisplay:YES];
-  LookupPopup::hide();
 }
 
 - (void)drawRect:(NSRect)dirtyRect {
@@ -130,6 +121,7 @@ void closeResultOverlay();
 @interface MimizuResultView : NSView {
  @public
   CGImageRef image;
+  std::vector<layout::Line> page; // in view coordinates
 }
 @end
 
@@ -219,23 +211,31 @@ void ResultOverlay::show(CGRect cocoaRect, CGImageRef capturedImage, std::vector
   double scaleX = imgW ? cocoaRect.size.width / imgW : 1.0;
   double scaleY = imgH ? cocoaRect.size.height / imgH : 1.0;
 
-  for (const TextLine &line : lines) {
-    if (line.text.empty() || line.charBoxes.empty()) continue;
+  std::vector<layout::Line> page = toLayout(lines);
+  for (layout::Line &line : page)
+    for (layout::Box &c : line.chars) c = {c.x * scaleX, c.y * scaleY, c.w * scaleX, c.h * scaleY};
+  view->page = std::move(page);
+
+  for (const layout::Line &line : view->page) {
+    if (line.text.empty() || line.chars.empty()) continue;
 
     NSString *nsText = [NSString stringWithUTF8String:line.text.c_str()];
     if (!nsText) continue;
 
-    CGFloat fontSize = std::max(9.0, line.box.size.height * scaleY * 0.85);
+    const layout::Box box = layout::bounds(line);
+    const bool vertical = layout::vertical(line);
+    CGFloat fontSize = std::max(9.0, (vertical ? box.w : box.h) * 0.85);
     NSFont *font = [NSFont systemFontOfSize:fontSize];
     NSSize measured = [nsText sizeWithAttributes:@{NSFontAttributeName : font}];
 
-    double viewX = line.box.origin.x * scaleX;
-    double viewY = line.box.origin.y * scaleY;
-    double viewW = std::max(line.box.size.width * scaleX, measured.width + 6);
-    double viewH = std::max(line.box.size.height * scaleY, measured.height);
+    NSRect frame = NSMakeRect(box.x, box.y, box.w, box.h);
+    if (!vertical) frame.size.width = std::max(box.w, measured.width + 6);
 
-    MimizuLineTextView *lineView =
-        [[MimizuLineTextView alloc] initWithFrame:NSMakeRect(viewX, viewY, viewW, viewH)];
+    MimizuLineTextView *lineView = [[MimizuLineTextView alloc] initWithFrame:frame];
+    if (vertical) {
+      [lineView setLayoutOrientation:NSTextLayoutOrientationVertical];
+      lineView.frame = frame;
+    }
     lineView.editable = NO;
     lineView.richText = NO;
     lineView.drawsBackground = NO;
@@ -244,7 +244,7 @@ void ResultOverlay::show(CGRect cocoaRect, CGImageRef capturedImage, std::vector
     lineView.textContainer.lineFragmentPadding = 0;
     lineView.textContainer.widthTracksTextView = NO;
     lineView.textContainer.containerSize = NSMakeSize(CGFLOAT_MAX, CGFLOAT_MAX);
-    lineView.horizontallyResizable = YES;
+    lineView.horizontallyResizable = !vertical;
     lineView.insertionPointColor = [NSColor clearColor];
     lineView.selectedTextAttributes = @{
       NSBackgroundColorAttributeName : [NSColor colorWithCalibratedRed:0.2
@@ -260,16 +260,9 @@ void ResultOverlay::show(CGRect cocoaRect, CGImageRef capturedImage, std::vector
                                        NSForegroundColorAttributeName : [NSColor clearColor]
                                      }]];
 
-    lineView->lineText = line.text;
+    lineView->page = &view->page;
     lineView->lookup = &lookup;
     lineView->hasHighlight = NO;
-    lineView->localCharBoxes.reserve(line.charBoxes.size());
-    for (const CGRect &charBox : line.charBoxes) {
-      lineView->localCharBoxes.push_back(
-          CGRectMake((charBox.origin.x - line.box.origin.x) * scaleX,
-                     (charBox.origin.y - line.box.origin.y) * scaleY, charBox.size.width * scaleX,
-                     charBox.size.height * scaleY));
-    }
 
     [view addSubview:lineView];
   }

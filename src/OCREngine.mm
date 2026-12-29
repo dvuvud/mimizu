@@ -3,6 +3,7 @@
 #import <Vision/Vision.h>
 
 #include "Config.h"
+#import "OCRBridge.h"
 
 namespace {
 
@@ -15,11 +16,42 @@ CGRect normalizedToPixelTopLeft(CGRect norm, size_t imgW, size_t imgH) {
   return CGRectMake(x, topY, width, height);
 }
 
+std::vector<TextLine> recognizeModern(CGImageRef image) {
+  std::vector<TextLine> lines;
+  const double w = CGImageGetWidth(image), h = CGImageGetHeight(image);
+  for (MMZLine *found in [MMZRecognizer recognize:image]) {
+    TextLine line;
+    line.text = found.text.UTF8String;
+    line.box = CGRectNull;
+    for (NSValue *value in found.boxes) {
+      NSRect n = value.rectValue;
+      CGRect box = CGRectMake(n.origin.x * w, n.origin.y * h, n.size.width * w, n.size.height * h);
+      line.charBoxes.push_back(box);
+      line.box = CGRectUnion(line.box, box);
+    }
+    if (!line.charBoxes.empty()) lines.push_back(std::move(line));
+  }
+  return lines;
+}
+
 } // namespace
+
+std::vector<layout::Line> toLayout(const std::vector<TextLine> &lines) {
+  std::vector<layout::Line> out;
+  for (const TextLine &line : lines) {
+    layout::Line l{line.text, {}};
+    for (const CGRect &b : line.charBoxes)
+      l.chars.push_back({b.origin.x, b.origin.y, b.size.width, b.size.height});
+    layout::repair(l);
+    out.push_back(std::move(l));
+  }
+  return out;
+}
 
 std::vector<TextLine> OCREngine::recognize(CGImageRef image) const {
   std::vector<TextLine> lines;
   if (!image) return lines;
+  if ([MMZRecognizer isAvailable]) return recognizeModern(image);
 
   size_t imgW = CGImageGetWidth(image);
   size_t imgH = CGImageGetHeight(image);

@@ -3,17 +3,24 @@
 #import <AppKit/AppKit.h>
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
 
-CGImageRef ScreenCapture::captureRect(CGRect cocoaRect) {
-  NSScreen *screen = [NSScreen mainScreen];
-  if (!screen) return nullptr;
+#include <unistd.h>
 
-  CGFloat screenHeight = screen.frame.size.height;
-  CGRect quartzRect = CGRectMake(cocoaRect.origin.x,
-                                  screenHeight - (cocoaRect.origin.y + cocoaRect.size.height),
-                                  cocoaRect.size.width, cocoaRect.size.height);
-  CGDirectDisplayID targetID =
-      (CGDirectDisplayID)[screen.deviceDescription[@"NSScreenNumber"] unsignedIntValue];
-  CGFloat scale = screen.backingScaleFactor;
+CGImageRef ScreenCapture::captureRect(CGRect cocoaRect) {
+  // Cocoa has a bottom-left origin and Quartz a top-left one, both anchored to
+  // the primary display. CoreGraphics calls, so this is safe off the main thread.
+  CGFloat primaryHeight = CGDisplayBounds(CGMainDisplayID()).size.height;
+  CGRect global = CGRectMake(cocoaRect.origin.x, primaryHeight - CGRectGetMaxY(cocoaRect),
+                             cocoaRect.size.width, cocoaRect.size.height);
+  CGDirectDisplayID targetID = CGMainDisplayID();
+  uint32_t count = 0;
+  CGGetDisplaysWithPoint(CGPointMake(CGRectGetMidX(global), CGRectGetMidY(global)), 1, &targetID,
+                         &count);
+  CGRect bounds = CGDisplayBounds(targetID);
+  CGRect quartzRect = CGRectOffset(global, -bounds.origin.x, -bounds.origin.y);
+  CGDisplayModeRef mode = CGDisplayCopyDisplayMode(targetID);
+  CGFloat scale =
+      mode ? (CGFloat)CGDisplayModeGetPixelWidth(mode) / CGDisplayModeGetWidth(mode) : 2.0;
+  CGDisplayModeRelease(mode);
 
   __block CGImageRef result = nullptr;
   dispatch_semaphore_t sem = dispatch_semaphore_create(0);
@@ -35,9 +42,12 @@ CGImageRef ScreenCapture::captureRect(CGRect cocoaRect) {
                                    return;
                                  }
 
+                                 NSMutableArray<SCWindow *> *own = [NSMutableArray array];
+                                 for (SCWindow *w in content.windows)
+                                   if (w.owningApplication.processID == getpid()) [own addObject:w];
                                  SCContentFilter *filter =
                                      [[SCContentFilter alloc] initWithDisplay:targetDisplay
-                                                             excludingWindows:@[]];
+                                                             excludingWindows:own];
                                  SCStreamConfiguration *streamConfig =
                                      [[SCStreamConfiguration alloc] init];
                                  streamConfig.sourceRect = quartzRect;

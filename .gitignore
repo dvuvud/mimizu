@@ -8,6 +8,9 @@ screenshots/
 # large dictionary data (fetch separately, see README)
 data/dictionaries/*.xml
 data/dictionaries/*.gz
+data/dictionaries/*.zip
+data/*.db
+data/*.db.tmp
 
 # personal lookup history and settings
 data/history.log
